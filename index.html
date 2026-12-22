@@ -46,7 +46,7 @@ button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visib
 .days{display:flex;gap:4px;margin-top:12px}.days button{flex:1;min-width:0;padding:0;font-size:13px}.days [aria-pressed=true]{background:var(--green);color:#fff}
 section .list{min-height:8px}.center{text-align:center}.step{width:46px;padding:0;font-size:24px}.price{min-width:74px;text-align:center;font-size:21px}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
-nav>div{display:flex;gap:4px}nav button{flex:1;min-width:0;background:none;font-size:13px;padding:4px 2px;line-height:1.25;color:var(--mut);position:relative}
+nav>div{display:flex;gap:4px}nav button{flex:1;min-width:0;background:none;font-size:12px;padding:4px 0;line-height:1.25;color:var(--mut);position:relative}
 nav button b{display:block;font-size:21px}nav button.on{color:var(--ink);background:#DCE8E1}
 .bdg{position:absolute;top:0;left:calc(50% + 8px);background:var(--red);color:#fff;border-radius:10px;font-size:12px;padding:0 6px;min-width:19px}
 label{display:block;font-weight:800;margin-top:14px}input:not([type=checkbox]),select{width:100%;padding:11px;border:1.5px solid #8FA598;border-radius:10px;background:#fff;color:var(--ink);margin-top:4px;min-height:46px}
@@ -144,6 +144,13 @@ function subscribe() {
 /* ---------- Règles du jeu ---------- */
 const list = c => Object.entries(DB[c]).map(([id, d]) => ({ ...d, id }));
 const kids = () => list("kids").filter(k => k.active).sort((a, b) => a.order - b.order);
+// Le parent peut participer aux tâches : ni gain, ni retrait, ni validation
+const adult = () => kids().find(k => k.adult);
+const children = () => kids().filter(k => !k.adult);
+const isAdult = id => !!(DB.kids[id] || {}).adult;
+const actor = () => ME.kidId || (adult() || {}).id;
+// Le tour de rôle change avec les participants : pas de retrait calculé sur les jours d'avant
+const resetTurns = () => list("tasks").filter(t => t.type === "daily" && t.penalty > 0).map(t => ["upd", "tasks/" + t.id, { since: today() }]);
 const posOf = t => t.pos == null ? t.order : t.pos; // ordre d'affichage ; "order" reste réservé au tour de rôle
 const tasks = t => list("tasks").filter(x => x.type === t && x.active).sort((a, b) => posOf(a) - posOf(b));
 const BUCKETS = [["daily", "☀️", "Quotidien", "Tous les jours, ou plusieurs jours par semaine"], ["weekly", "📅", "1 fois par semaine", "Le jour choisi"], ["twice", "🌗", "2 fois par mois", "Le jour choisi, 1re et 3e semaines"], ["month", "🗓️", "1 fois par mois", "Le jour choisi, première semaine"], ["wheel", "🎡", "Roulette du week-end", "Tirées au sort le samedi"]];
@@ -213,8 +220,8 @@ function streak(k) {
   return n;
 }
 function budget() {
-  const n = kids().length;
-  const day = tasks("daily").reduce((a, t) => { const c = kids().filter(k => okFor(t, k.id)).length; return a + t.amount * (t.mode === "each" ? c : Math.min(c, 1)) * t.days.length * (t.freq === "month" ? 1 : t.freq === "twice" ? 2 : t.freq === "2weeks" ? 2.17 : 4.34); }, 0);
+  const n = children().length;
+  const day = tasks("daily").reduce((a, t) => { const l = kids().filter(k => okFor(t, k.id)), c = l.filter(k => !k.adult).length; return a + t.amount * (t.mode === "each" ? c : l.length ? c / l.length : 0) * t.days.length * (t.freq === "month" ? 1 : t.freq === "twice" ? 2 : t.freq === "2weeks" ? 2.17 : 4.34); }, 0);
   // Moyenne sur un an des tâches les mieux payées de chaque week-end
   let we = 0; const l = tasks("weekend").sort((a, b) => b.amount - a.amount), w = weekendOf(today());
   for (let i = 0; i < 52; i++) we += sum(l.filter(t => isDue(t, addDays(w, i * 7))).slice(0, n * 2)) / 12;
@@ -223,7 +230,7 @@ function budget() {
 // Tâches non faites avec un retrait prévu : 7 derniers jours, et seulement depuis que la règle existe
 function missed() {
   const out = [], t0 = today(), rule = (t, d) => t && t.penalty > 0 && d >= (t.since || "");
-  kids().forEach(k => {
+  children().forEach(k => {
     for (let i = 7; i > 0; i--) {
       const d = addDays(t0, -i); if (d < (k.since || "")) continue;
       planned(k.id, d).filter(t => rule(t, d) && !DB.entries[dailyId(d, t.id, k.id)]).forEach(t =>
@@ -255,10 +262,10 @@ function render() {
   const parent = ME.role === "parent", kid = !parent && DB.kids[ME.kidId];
   if (kid) document.documentElement.style.setProperty("--kid", kid.color);
   const tabs = parent
-    ? [["check", "✅", "À valider", list("entries").filter(e => e.status === "done").length + missed().length], ["week", "📅", "Semaine"], ["money", "🪙", "Comptes", kids().filter(k => accounts(k.id).won.some(e => e.month < today().slice(0, 7))).length], ["tasks", "🧹", "Tâches"], ["set", "⚙️", "Réglages"]]
+    ? [["check", "✅", "À valider", list("entries").filter(e => e.status === "done").length + missed().length], ["week", "📅", "Semaine"], ["money", "🪙", "Comptes", children().filter(k => accounts(k.id).won.some(e => e.month < today().slice(0, 7))).length], ["tasks", "🧹", "Tâches"], ["set", "⚙️", "Réglages"], ...(adult() ? [["me", "🙋", "Moi"]] : [])]
     : [["day", "✅", "Aujourd\u2019hui"], ["wheel", "🎡", "Roulette"], ["bank", "🪙", "Cagnotte"]];
   if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
-  const view = loading || (!parent && !kid) ? "<p>Chargement…</p>" : { check: checkView, week: weekView, money: moneyView, tasks: tasksView, set: setView, day: dayView, wheel: wheelView, bank: bankView }[tab]();
+  const view = loading || (!parent && !kid) ? "<p>Chargement…</p>" : { check: checkView, week: weekView, money: moneyView, tasks: tasksView, set: setView, me: meView, day: dayView, wheel: wheelView, bank: bankView }[tab]();
   a.innerHTML = (LOCAL ? `<div class="local">Mode essai : données sur cet appareil seulement</div>` : "") +
     `<header class="top"><div><h1>${kid ? esc(kid.emoji + " " + kid.name) : "Grind the Money"}</h1><button data-action="logout">${LOCAL ? "Changer" : "Quitter"}</button></div></header>
     <main>${view}</main><nav><div>${tabs.map(t => `<button data-action="tab" data-id="${t[0]}" class="${t[0] === tab ? "on" : ""}" ${t[0] === tab ? 'aria-current="page"' : ""}><b>${t[1]}</b>${t[2]}${t[3] ? `<span class="bdg">${t[3]}</span>` : ""}</button>`).join("")}</div></nav>`;
@@ -267,7 +274,7 @@ function render() {
 function loginView() {
   if (LOCAL) return `<main class="login"><h1 class="money">Grind the Money</h1><p>Mode essai, sans mot de passe. Qui es-tu ?</p>
     <div class="gap"><button class="pri" style="width:100%" data-action="as" data-id="">Parent</button></div>
-    ${kids().map(k => `<div class="gap"><button style="width:100%;color:#fff;background:${esc(k.color)}" data-action="as" data-id="${k.id}">${esc(k.emoji + " " + k.name)}</button></div>`).join("")}</main>`;
+    ${children().map(k => `<div class="gap"><button style="width:100%;color:#fff;background:${esc(k.color)}" data-action="as" data-id="${k.id}">${esc(k.emoji + " " + k.name)}</button></div>`).join("")}</main>`;
   if (denied) return `<main class="login"><h1 class="money">Accès retiré</h1><p>Ce compte n\u2019est plus relié à la famille. Demande un nouveau code à ton parent.</p><button class="pri gap" data-action="logout">Retour</button></main>`;
   return `<main class="login"><h1 class="money">Grind the Money</h1><p>${needSetup ? "Premier lancement : crée le compte parent. Il sera le seul à pouvoir valider et débloquer l\u2019argent." : "Tâches faites, argent gagné."}</p>
     <form data-form="${needSetup ? "signup" : "login"}"><label>${needSetup ? "Ton e-mail" : "Prénom (ou e-mail du parent)"}<input name="who" required autocomplete="username" autocapitalize="none" ${needSetup ? 'type="email"' : ""}></label>
@@ -275,19 +282,20 @@ function loginView() {
     <div class="acts"><button class="pri">${needSetup ? "Créer le compte parent" : "Entrer"}</button></div></form></main>`;
 }
 function taskRow(e) {
-  const on = ["done", "validated"].includes(e.status), lock = ["validated", "refused", "missed", "excused"].includes(e.status) || expired(e);
+  const own = ME.role === "parent", on = ["done", "validated"].includes(e.status), lock = !(own && e.status === "validated") && ["validated", "refused", "missed", "excused"].includes(e.status) || expired(e);
   const attrs = e.id ? `data-action="tick" data-id="${e.id}"` : `data-action="tickNew" data-id="${e.taskId}"`;
-  return `<div class="card row"><span class="emo">${esc(e.emoji)}</span><div class="grow"><h3>${esc(e.title)}</h3><p class="mut">${expired(e) ? "Expirée" : STATUS[e.status]}</p>${e.note ? `<p class="note">${esc(e.note)}</p>` : ""}${e.status === "todo" && e.slot !== "bonus" && (DB.tasks[e.taskId] || {}).penalty > 0 && !expired(e) ? `<p class="note">${eur(-DB.tasks[e.taskId].penalty)} si pas faite</p>` : ""}</div>
-    <span class="amt">${eur(e.amount)}</span><button class="tick ${on ? "on" : ""}" ${lock ? "disabled" : ""} ${attrs} aria-pressed="${on}" aria-label="${esc(e.title)} : fait">✓</button></div>`;
+  return `<div class="card row"><span class="emo">${esc(e.emoji)}</span><div class="grow"><h3>${esc(e.title)}</h3><p class="mut">${expired(e) ? "Expirée" : own && on ? "Faite" : STATUS[e.status]}</p>${e.note ? `<p class="note">${esc(e.note)}</p>` : ""}${!own && e.status === "todo" && e.slot !== "bonus" && (DB.tasks[e.taskId] || {}).penalty > 0 && !expired(e) ? `<p class="note">${eur(-DB.tasks[e.taskId].penalty)} si pas faite</p>` : ""}</div>
+    ${own ? "" : `<span class="amt">${eur(e.amount)}</span>`}<button class="tick ${on ? "on" : ""}" ${lock ? "disabled" : ""} ${attrs} aria-pressed="${on}" aria-label="${esc(e.title)} : fait">✓</button></div>`;
 }
-function dayView() {
-  const k = ME.kidId, l = dayList(k, today()), s = streak(k);
+const meView = () => dayView(true) + `<div style="height:20px"></div>` + wheelView();
+function dayView(own) {
+  const k = actor(), l = dayList(k, today()), s = streak(k);
   const redo = list("entries").filter(e => e.kidId === k && e.status === "redo" && !(e.type === "daily" && e.date === today()));
-  const we = isWeekend(today()) ? ["main", "bonus"].map(x => wkId(weekendOf(today()), k, x)).filter(i => DB.entries[i] && DB.entries[i].status !== "redo").map(i => ({ ...DB.entries[i], id: i })) : [];
+  const we = isWeekend(today()) && !own ? ["main", "bonus"].map(x => wkId(weekendOf(today()), k, x)).filter(i => DB.entries[i] && DB.entries[i].status !== "redo").map(i => ({ ...DB.entries[i], id: i })) : [];
   return `<h2 style="margin-top:4px">${esc(fmtDay(today()))}</h2>${s ? `<p>🔥 ${s} jour${s > 1 ? "s" : ""} de suite</p>` : ""}
     ${redo.length ? `<h2>À refaire</h2>${redo.map(taskRow).join("")}` : ""}
     <h2>Mes tâches du jour</h2>${l.map(taskRow).join("") || `<div class="card">Aucune tâche aujourd\u2019hui.</div>`}
-    ${isWeekend(today()) ? `<h2>Mon week-end</h2>${we.map(taskRow).join("")}${we.length < 2 ? `<button class="gold" data-action="tab" data-id="wheel">🎡 Voir la roulette</button>` : ""}` : ""}`;
+    ${isWeekend(today()) && !own ? `<h2>Mon week-end</h2>${we.map(taskRow).join("")}${we.length < 2 ? `<button class="gold" data-action="tab" data-id="wheel">🎡 Voir la roulette</button>` : ""}` : ""}`;
 }
 function wheelSvg(p) {
   const n = p.length, pt = (a, r) => [100 + r * Math.sin(a), 100 - r * Math.cos(a)].map(x => x.toFixed(2)).join(" ");
@@ -300,7 +308,7 @@ function wheelSvg(p) {
   return `<svg viewBox="0 0 200 200" aria-hidden="true">${s}<circle cx="100" cy="100" r="97" fill="none" stroke="#10291D" stroke-width="5"/></svg>`;
 }
 function wheelView() {
-  const k = ME.kidId, w = weekendOf(today()), open = isWeekend(today());
+  const k = actor(), free = isAdult(k), w = weekendOf(today()), open = isWeekend(today());
   const main = DB.entries[wkId(w, k, "main")], bonus = DB.entries[wkId(w, k, "bonus")];
   const jok = !DB.jokers[w.slice(0, 7) + "_" + k];
   const slot = !main ? "main" : !bonus && ["done", "validated"].includes(main.status) ? "bonus" : null;
@@ -308,9 +316,9 @@ function wheelView() {
   if (slot || !open) {
     const p = pool(k, slot || "main");
     h += `<h2 class="center" style="margin-top:4px">${!open ? "Rendez-vous samedi" : slot === "bonus" ? "Tente ta tâche bonus" : "Ta tâche du week-end"}</h2>
-      <p class="center">${!open ? "La roulette ouvre samedi. Voici ce qui peut tomber :" : slot === "bonus" ? "Elle est facultative, et elle rapporte en plus." : "Un seul tirage : la roue décide."}</p>`;
+      <p class="center">${!open ? "La roulette ouvre samedi. Voici ce qui peut tomber :" : slot === "bonus" ? "Elle est facultative." : "Un seul tirage : la roue décide."}</p>`;
     h += p.length ? `<div class="wheel">${wheelSvg(p)}<button class="hub" data-action="spin" data-id="${slot || "main"}" ${open ? "" : "disabled"}>${open ? "GO" : "🔒"}</button></div>
-      <div class="card">${p.map(t => `<div class="row"><span class="emo">${esc(t.emoji)}</span><span class="grow">${esc(t.title)}</span><span class="amt">${eur(t.amount)}</span></div>`).join("")}</div>` : `<div class="card">Aucune tâche disponible. Demande à ton parent d\u2019en ajouter.</div>`;
+      <div class="card">${p.map(t => `<div class="row"><span class="emo">${esc(t.emoji)}</span><span class="grow">${esc(t.title)}</span>${free ? "" : `<span class="amt">${eur(t.amount)}</span>`}</div>`).join("")}</div>` : `<div class="card">Aucune tâche disponible. Demande à ton parent d\u2019en ajouter.</div>`;
   }
   const show = (e, s, n) => e ? `<h2>${n}</h2>${taskRow({ ...e, id: wkId(w, k, s) })}${open && e.status === "todo" && jok && pool(k, s, true).length ? `<button class="gold" data-action="joker" data-id="${s}">🃏 Utiliser mon joker du mois et relancer</button>` : ""}` : "";
   h += show(main, "main", "Tâche du week-end") + show(bonus, "bonus", "Tâche bonus");
@@ -333,7 +341,7 @@ function checkView() {
   const done = list("entries").filter(e => e.status === "done").sort((a, b) => a.date.localeCompare(b.date));
   const recent = list("entries").filter(e => ["validated", "refused", "excused"].includes(e.status) && !e.payoutId && e.validatedAt).sort((a, b) => b.validatedAt - a.validatedAt).slice(0, 8);
   const all = list("kids"), miss = missed();
-  return (all.length ? "" : `<div class="card"><h3>Bienvenue</h3><p>Commence par charger les enfants et une première liste de tâches. Tout reste modifiable.</p><button class="pri gap" data-action="seed">Ajouter les enfants et les tâches</button></div>`) +
+  return (all.some(k => !k.adult) ? "" : `<div class="card"><h3>Bienvenue</h3><p>Commence par charger les enfants et une première liste de tâches. Tout reste modifiable.</p><button class="pri gap" data-action="seed">Ajouter les enfants et les tâches</button></div>`) +
     (all.length && !done.length && !miss.length ? `<div class="card">Rien à valider.</div>` : "") +
     all.map(k => {
       const l = done.filter(e => e.kidId === k.id); if (!l.length) return "";
@@ -356,7 +364,7 @@ function weekView() {
 }
 function moneyView() {
   const m = today().slice(0, 7);
-  return kids().map((k, i) => {
+  return children().map((k, i) => {
     const a = accounts(k.id), old = a.won.filter(e => e.month < m), cur = a.won.filter(e => e.month >= m);
     return `<h2 ${i ? "" : 'style="margin-top:4px"'}>${dot(k)}${esc(k.name)}</h2><div class="three"><div class="card"><p class="mut">À valider</p><p class="money">${eur(a.wait)}</p></div><div class="card"><p class="mut">Gagné, bloqué</p><p class="money ${sum(a.won) < 0 ? "neg" : ""}">${eur(sum(a.won))}</p></div><div class="card"><p class="mut">À verser</p><p class="money">${eur(sum(a.due))}</p></div></div>
       <div class="acts" style="margin:0 0 12px">${old.length && sum(old) <= 0 ? `<button data-action="wipe" data-id="${k.id}">Remettre à zéro les mois terminés (${eur(sum(old))})</button>` : ""}${sum(old) > 0 ? `<button class="pri" data-action="release" data-id="${k.id}" data-all="">Débloquer les mois terminés (${eur(sum(old))})</button>` : ""}${cur.length && sum(a.won) > 0 ? `<button class="${sum(old) > 0 ? "" : "pri"}" data-action="release" data-id="${k.id}" data-all="1">Débloquer tout maintenant (${eur(sum(a.won))})</button>` : ""}<button data-action="extra" data-id="${k.id}">Bonus</button><button class="dang" data-action="penalty" data-id="${k.id}">Pénalité</button></div>
@@ -376,7 +384,7 @@ function tasksView() {
     <button data-action="editFault" data-id="">+ Ajouter une bêtise</button> ${tasks("fault").length ? "" : `<button data-action="faults">Charger des exemples</button>`}`;
 }
 function setView() {
-  return `<h2 style="margin-top:4px">Enfants</h2>${kids().map(k => `<div class="card row wrap"><span class="emo">${esc(k.emoji)}</span><div class="grow" style="flex-basis:200px"><h3>${esc(k.name)}</h3>${LOCAL ? "" : `<p class="mut">${k.login ? "Se connecte avec : " + esc(k.login) : "Pas encore de code"}</p>`}</div>${LOCAL ? "" : `<button class="${k.login ? "" : "gold"}" data-action="code" data-id="${k.id}">${k.login ? "Nouveau code" : "Créer son code"}</button>`}<button data-action="editKid" data-id="${k.id}">Modifier</button></div>`).join("")}<button data-action="editKid" data-id="">+ Ajouter un enfant</button>
+  return `<h2 style="margin-top:4px">Participants</h2>${kids().map(k => `<div class="card row wrap"><span class="emo">${esc(k.emoji)}</span><div class="grow" style="flex-basis:200px"><h3>${esc(k.name)}</h3>${k.adult ? `<p class="mut">Parent, sans argent ni pénalité</p>` : LOCAL ? "" : `<p class="mut">${k.login ? "Se connecte avec : " + esc(k.login) : "Pas encore de code"}</p>`}</div>${LOCAL || k.adult ? "" : `<button class="${k.login ? "" : "gold"}" data-action="code" data-id="${k.id}">${k.login ? "Nouveau code" : "Créer son code"}</button>`}<button data-action="editKid" data-id="${k.id}">Modifier</button></div>`).join("")}<button data-action="editKid" data-id="">+ Ajouter un enfant</button>${adult() ? "" : ` <button class="gold" data-action="editKid" data-id="" data-adult="1">🙋 Participer moi aussi</button>`}
     <h2>Sauvegarde</h2><div class="acts" style="margin:0"><button data-action="backup">Télécharger une copie</button><button data-action="restore">Restaurer une copie</button></div>`;
 }
 
@@ -389,7 +397,7 @@ function ask(title, text, label, fn) { confirmFn = fn; modal(`<h2>${esc(title)}<
 
 /* ---------- Actions ---------- */
 async function draw(slot, joker) {
-  const k = ME.kidId, w = weekendOf(today()), id = wkId(w, k, slot), skip = [];
+  const k = actor(), free = isAdult(k), w = weekendOf(today()), id = wkId(w, k, slot), skip = [];
   if (!isWeekend(today())) return;
   for (;;) {
     const p = pool(k, slot, joker, skip); if (!p.length) throw new Error("Aucune tâche disponible");
@@ -399,7 +407,7 @@ async function draw(slot, joker) {
     try {
       await tx([claim, "entries/" + id, jk], ([c, e, j]) => {
         if (c) throw new Error("TAKEN");
-        const f = { taskId: t.id, title: t.title, emoji: t.emoji, amount: t.amount }, set = ["set", claim, { kidId: k, date: w, taskId: t.id, slot }];
+        const f = { taskId: t.id, title: t.title, emoji: t.emoji, amount: free ? 0 : t.amount }, set = ["set", claim, { kidId: k, date: w, taskId: t.id, slot }];
         if (joker) {
           if (!e || e.status !== "todo" || j) throw new Error("Joker déjà utilisé ce mois-ci");
           return [["upd", "entries/" + id, f], ["del", "claims/" + w + "_" + e.taskId], set, ["set", jk, { kidId: k, month: w.slice(0, 7) }]];
@@ -416,7 +424,7 @@ async function draw(slot, joker) {
   s.style.transform = `rotate(${360 * 6 - (i + .5) * 360 / n}deg)`;
   await new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion:reduce)").matches ? 100 : 4400));
   spin = null; render();
-  modal(`<div class="center"><p style="font-size:64px;line-height:1.2">${esc(t.emoji)}</p><h2>${esc(t.title)}</h2><p class="money" style="font-size:36px">${eur(t.amount)}</p><div class="acts"><button class="pri" data-action="close">C\u2019est parti</button></div></div>`);
+  modal(`<div class="center"><p style="font-size:64px;line-height:1.2">${esc(t.emoji)}</p><h2>${esc(t.title)}</h2>${free ? "" : `<p class="money" style="font-size:36px">${eur(t.amount)}</p>`}<div class="acts"><button class="pri" data-action="close">C\u2019est parti</button></div></div>`);
 }
 const decide = (ids, d, from = ["done"]) => tx(ids.map(i => "entries/" + i), l => l.flatMap((e, i) => e && from.includes(e.status) && !e.payoutId ? [["upd", "entries/" + ids[i], d.status === "validated" ? { ...d, settled: !e.amount } : d]] : []));
 const DAYS = [[1, "Lun"], [2, "Mar"], [3, "Mer"], [4, "Jeu"], [5, "Ven"], [6, "Sam"], [0, "Dim"]];
@@ -427,14 +435,16 @@ const ACTIONS = {
   as: d => { ME = d.id ? { role: "kid", kidId: d.id } : { role: "parent" }; tab = ""; render(); },
   logout: async () => { denied = false; tab = ""; if (LOCAL) { ME = null; render(); } else await auth.signOut(); },
   tickNew: async d => {
-    const t = DB.tasks[d.id], k = ME.kidId, day = today(), p = "entries/" + dailyId(day, d.id, k);
-    await tx([p], ([e]) => e ? [] : [["set", p, { kidId: k, taskId: d.id, type: "daily", slot: "", date: day, month: day.slice(0, 7), title: t.title, emoji: t.emoji, amount: t.amount, status: "done", settled: false, note: "", payoutId: null, createdAt: Date.now(), doneAt: Date.now() }]]);
-    toast("Coché, en attente de validation");
+    const t = DB.tasks[d.id], k = actor(), free = isAdult(k), day = today(), p = "entries/" + dailyId(day, d.id, k);
+    await tx([p], ([e]) => e ? [] : [["set", p, { kidId: k, taskId: d.id, type: "daily", slot: "", date: day, month: day.slice(0, 7), title: t.title, emoji: t.emoji, amount: free ? 0 : t.amount, status: free ? "validated" : "done", settled: free, note: "", payoutId: null, createdAt: Date.now(), doneAt: Date.now() }]]);
+    toast(free ? "✅ Sauvegardé" : "Coché, en attente de validation");
   },
   tick: async d => {
     const p = "entries/" + d.id;
     await tx([p], ([e]) => {
       if (!e) return [];
+      if (isAdult(e.kidId)) return e.status === "todo" ? [["upd", p, { status: "validated", settled: true, doneAt: Date.now() }]]
+        : e.status !== "validated" ? [] : e.type === "daily" ? [["del", p]] : [["upd", p, { status: "todo", settled: false, doneAt: null }]];
       if (["todo", "redo"].includes(e.status)) return [["upd", p, { status: "done", doneAt: Date.now() }]];
       if (e.status === "done") return e.type === "daily" ? [["del", p]] : [["upd", p, { status: "todo", doneAt: null }]];
       return [];
@@ -472,16 +482,16 @@ const ACTIONS = {
   extra: d => modal(`<h2>Bonus pour ${esc(DB.kids[d.id].name)}</h2><form data-form="extra" data-id="${d.id}"><label>Raison<input name="title" required maxlength="60"></label><label>Montant (€)<input name="amount" required inputmode="decimal" placeholder="2,00"></label><div class="acts"><button class="pri">Ajouter</button>${CANCEL}</div></form>`),
   editKid: d => {
     const k = DB.kids[d.id] || { name: "", emoji: "🙂", color: COLORS[list("kids").length % COLORS.length] };
-    modal(`<h2>${d.id ? "Modifier" : "Ajouter un enfant"}</h2><form data-form="kid" data-id="${d.id}"><label>Prénom ou surnom<input name="name" required maxlength="20" value="${esc(k.name)}"></label><label>Emoji<input name="emoji" required maxlength="8" value="${esc(k.emoji)}"></label><label>Couleur<select name="color">${COLORS.map((c, i) => `<option value="${c}" ${c === k.color ? "selected" : ""}>${["Bleu", "Framboise", "Orange", "Violet", "Turquoise"][i]}</option>`).join("")}</select></label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}${d.id ? `<button type="button" class="dang" data-action="dropKid" data-id="${d.id}">Retirer</button>` : ""}</div></form>`);
+    modal(`<h2>${d.id ? "Modifier" : d.adult ? "Participer moi aussi" : "Ajouter un enfant"}</h2>${d.adult ? `<p>Tu entres dans le tour de rôle et la roulette. Tes tâches ne rapportent rien et se valident toutes seules.</p>` : ""}<form data-form="kid" data-id="${d.id}" data-adult="${d.adult || ""}"><label>Prénom ou surnom<input name="name" required maxlength="20" value="${esc(k.name)}"></label><label>Emoji<input name="emoji" required maxlength="8" value="${esc(k.emoji)}"></label><label>Couleur<select name="color">${COLORS.map((c, i) => `<option value="${c}" ${c === k.color ? "selected" : ""}>${["Bleu", "Framboise", "Orange", "Violet", "Turquoise"][i]}</option>`).join("")}</select></label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}${d.id ? `<button type="button" class="dang" data-action="dropKid" data-id="${d.id}">Retirer</button>` : ""}</div></form>`);
   },
-  dropKid: d => ask("Retirer " + DB.kids[d.id].name + " ?", "Son accès est coupé et l\u2019enfant disparaît des listes. Son historique est conservé. Solde d\u2019abord sa cagnotte.", "Retirer", () => { const k = DB.kids[d.id]; return write([["upd", "kids/" + d.id, { active: false, login: "", uid: "" }], ...(k.uid ? [["del", "members/" + k.uid]] : []), ...(k.login ? [["del", "logins/" + k.login]] : [])]); }),
+  dropKid: d => ask("Retirer " + DB.kids[d.id].name + " ?", isAdult(d.id) ? "Tu sors du tour de rôle et de la roulette. Ton historique est conservé." : "Son accès est coupé et l\u2019enfant disparaît des listes. Son historique est conservé. Solde d\u2019abord sa cagnotte.", "Retirer", () => { const k = DB.kids[d.id]; return write([...resetTurns(), ["upd", "kids/" + d.id, { active: false, login: "", uid: "" }], ...(k.uid ? [["del", "members/" + k.uid]] : []), ...(k.login ? [["del", "logins/" + k.login]] : [])]); }),
   code: d => modal(`<h2>Code de ${esc(DB.kids[d.id].name)}</h2><form data-form="code" data-id="${d.id}"><p>L\u2019enfant entrera avec son prénom et ce code.${DB.kids[d.id].login ? " L\u2019ancien code ne marchera plus." : ""}</p><label>Code (6 caractères minimum)<input name="pw" required minlength="6" autocomplete="off"></label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}</div></form>`),
   editTask: d => {
     const t = DB.tasks[d.id] || { type: "", title: "", emoji: "🧹", amount: d.to === "wheel" ? 300 : 30, kidIds: [], mode: "rotate", active: true, ...bucketFields(d.to, { days: [] }) }, day = t.type === "daily", now = weekNo(today()) % 2;
     modal(`<h2>${day ? "Tâche quotidienne" : "Tâche du week-end"}</h2><form data-form="task" data-id="${d.id}" data-type="${t.type}"><label>Nom<input name="title" required maxlength="50" value="${esc(t.title)}"></label><label>Emoji<input name="emoji" required maxlength="8" value="${esc(t.emoji)}"></label><label>Montant (€), 0 si elle ne rapporte rien<input name="amount" required inputmode="decimal" value="${(t.amount / 100).toFixed(2).replace(".", ",")}"></label>
       <label>Retrait si elle n\u2019est pas faite (€), 0 pour aucun<input name="penalty" required inputmode="decimal" value="${((t.penalty || 0) / 100).toFixed(2).replace(".", ",")}"></label>
       <label>Fréquence<select name="freq">${[["week0", day ? "Chaque semaine" : "Chaque week-end"], ["2weeks" + now, (day ? "Une semaine" : "Un week-end") + " sur deux, dès " + (day ? "cette semaine" : "ce week-end")], ["2weeks" + (1 - now), (day ? "Une semaine" : "Un week-end") + " sur deux, dès " + (day ? "la semaine prochaine" : "le week-end prochain")], ["twice0", day ? "Deux fois par mois (1re et 3e semaines)" : "Deux fois par mois (1er et 3e week-ends)"], ["month0", day ? "Une fois par mois (première semaine)" : "Une fois par mois (premier week-end)"]].map(([v, n]) => `<option value="${v}" ${v === (t.freq || "week") + (t.phase || 0) ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-      ${day ? `<label>Répartition<select name="mode"><option value="rotate">À tour de rôle, un enfant à chaque fois</option><option value="each" ${t.mode === "each" ? "selected" : ""}>Chacun la sienne</option></select></label><label>Jours</label>${DAYS.map(([v, n]) => `<label class="chk"><input type="checkbox" name="days" value="${v}" ${t.days.includes(v) ? "checked" : ""}>${n}</label>`).join("")}` : ""}
+      ${day ? `<label>Répartition<select name="mode"><option value="rotate">À tour de rôle, une personne à chaque fois</option><option value="each" ${t.mode === "each" ? "selected" : ""}>Chacun la sienne</option></select></label><label>Jours</label>${DAYS.map(([v, n]) => `<label class="chk"><input type="checkbox" name="days" value="${v}" ${t.days.includes(v) ? "checked" : ""}>${n}</label>`).join("")}` : ""}
       <label>Pour qui</label>${kids().map(k => `<label class="chk"><input type="checkbox" name="kidIds" value="${k.id}" ${okFor(t, k.id) ? "checked" : ""}>${esc(k.name)}</label>`).join("")}
       <label class="chk" style="display:flex"><input type="checkbox" name="active" ${t.active ? "checked" : ""}>Tâche active</label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}</div></form>`);
   },
@@ -566,7 +576,7 @@ const FORMS = {
     return write([["set", "entries/p_" + uid(), cutEntry(d.id, title, "⚡", amount, today())], ...(f.get("keep") ? [["set", "tasks/" + uid(), { type: "fault", emoji: "⚡", title, amount, mode: "", days: [], kidIds: [], order: n, pos: n, active: true }]] : [])]);
   },
   fault: (f, d) => { const old = DB.tasks[d.id], n = old ? old.order : tasks("fault").length; return write([["set", "tasks/" + (d.id || uid()), { type: "fault", emoji: f.get("emoji").trim(), title: f.get("title").trim(), amount: money(f.get("amount")), mode: "", days: [], kidIds: [], order: n, pos: n, active: true }]]); },
-  kid: (f, d) => { const v = { name: f.get("name").trim(), emoji: f.get("emoji").trim(), color: f.get("color") }; return write([d.id ? ["upd", "kids/" + d.id, v] : ["set", "kids/" + uid(), { ...v, order: list("kids").length, active: true, since: today(), login: "", uid: "" }]]); },
+  kid: (f, d) => { const v = { name: f.get("name").trim(), emoji: f.get("emoji").trim(), color: f.get("color") }; return write(d.id ? [["upd", "kids/" + d.id, v]] : [["set", "kids/" + uid(), { ...v, adult: !!d.adult, order: list("kids").length, active: true, since: today(), login: "", uid: "" }], ...resetTurns()]); },
   code: async (f, d) => {
     const k = DB.kids[d.id], s = k.login || slug(k.name);
     if (!s) throw new Error("Le prénom doit contenir des lettres");
@@ -578,7 +588,7 @@ const FORMS = {
   },
   task: (f, d) => {
     const old = DB.tasks[d.id], ks = f.getAll("kidIds"), days = f.getAll("days").map(Number);
-    if (!ks.length) throw new Error("Choisis au moins un enfant");
+    if (!ks.length) throw new Error("Choisis au moins une personne");
     if (d.type === "daily" && !days.length) throw new Error("Choisis au moins un jour");
     const v = { type: d.type, title: f.get("title").trim(), emoji: f.get("emoji").trim(), amount: money(f.get("amount"), 0), freq: f.get("freq").slice(0, -1), phase: +f.get("freq").slice(-1), mode: f.get("mode") || "rotate", days, kidIds: ks.length === kids().length ? [] : ks, order: old ? old.order : list("tasks").length, pos: old ? posOf(old) : Math.max(0, ...list("tasks").map(posOf)) + 1, active: !!f.get("active"), penalty: money(f.get("penalty"), 0) };
     // Règle ou planning modifié : aucun retrait pour les jours d'avant
