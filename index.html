@@ -140,12 +140,32 @@ const list = c => Object.entries(DB[c]).map(([id, d]) => ({ ...d, id }));
 const kids = () => list("kids").filter(k => k.active).sort((a, b) => a.order - b.order);
 const tasks = t => list("tasks").filter(x => x.type === t && x.active).sort((a, b) => a.order - b.order);
 const okFor = (t, k) => !t.kidIds.length || t.kidIds.includes(k);
+// Fréquence : chaque semaine, une semaine sur deux, ou première semaine du mois
+const weekNo = s => Math.floor((dayNum(s) + 3) / 7); // semaines du lundi au dimanche
+const freqOk = (t, s) => t.freq === "2weeks" ? weekNo(s) % 2 === t.phase : t.freq === "month" ? +s.slice(8) <= 7 : true;
+const isDue = (t, s) => freqOk(t, s) && (t.type === "weekend" || t.days.includes(parse(s).getDay()));
+// Numéro de passage de la tâche, pour que le tour de rôle reste équitable à toute fréquence
+function turn(t, s) {
+  const n = t.days.length;
+  if (t.freq === "month") {
+    let p = 0; for (let d = 1; d < +s.slice(8); d++) if (t.days.includes(parse(s.slice(0, 8) + pad(d)).getDay())) p++;
+    return (+s.slice(0, 4) * 12 + +s.slice(5, 7)) * n + p;
+  }
+  const g = (parse(s).getDay() + 6) % 7, p = t.days.filter(d => (d + 6) % 7 < g).length;
+  return (t.freq === "2weeks" ? Math.floor(weekNo(s) / 2) : weekNo(s)) * n + p;
+}
+function freqText(t) {
+  const f = t.freq === "2weeks" ? "une semaine sur deux" : t.freq === "month" ? "première semaine du mois" : "";
+  if (t.type === "weekend") return t.freq === "2weeks" ? "un week-end sur deux" : t.freq === "month" ? "premier week-end du mois" : "chaque week-end";
+  const d = t.days.length === 7 ? "tous les jours" : t.days.length === 5 && !t.days.includes(0) && !t.days.includes(6) ? "du lundi au vendredi" : DAYS.filter(x => t.days.includes(x[0])).map(x => x[1].toLowerCase()).join(", ");
+  return d + (f ? " (" + f + ")" : "");
+}
 function planned(kidId, date) {
   return tasks("daily").filter(t => {
-    if (!t.days.includes(parse(date).getDay()) || !okFor(t, kidId)) return false;
+    if (!isDue(t, date) || !okFor(t, kidId)) return false;
     if (t.mode === "each") return true;
     const l = kids().filter(k => okFor(t, k.id));
-    return l.length && l[(dayNum(date) + t.order) % l.length].id === kidId;
+    return l.length && l[(turn(t, date) + t.order) % l.length].id === kidId;
   });
 }
 const dailyId = (d, t, k) => "d_" + d + "_" + t + "_" + k;
@@ -157,7 +177,7 @@ function dayList(k, d) {
 }
 function pool(kidId, slot, joker, skip = []) {
   const w = weekendOf(today()), last = addDays(w, -7), cur = DB.entries[wkId(w, kidId, slot)];
-  const free = tasks("weekend").filter(t => okFor(t, kidId) && !skip.includes(t.id) && !DB.claims[w + "_" + t.id] && !(joker && cur && cur.taskId === t.id));
+  const free = tasks("weekend").filter(t => isDue(t, w) && okFor(t, kidId) && !skip.includes(t.id) && !DB.claims[w + "_" + t.id] && !(joker && cur && cur.taskId === t.id));
   const fresh = free.filter(t => (DB.claims[last + "_" + t.id] || {}).kidId !== kidId);
   return fresh.length ? fresh : free;
 }
@@ -165,7 +185,7 @@ function accounts(k) {
   const e = list("entries").filter(x => x.kidId === k), p = list("payouts").filter(x => x.kidId === k);
   return {
     wait: sum(e.filter(x => x.status === "done")),
-    won: e.filter(x => x.status === "validated" && !x.payoutId),
+    won: e.filter(x => x.status === "validated" && !x.payoutId && x.amount > 0),
     due: p.filter(x => x.status === "released"), paid: p.filter(x => x.status === "paid")
   };
 }
@@ -178,8 +198,10 @@ function streak(k) {
 }
 function budget() {
   const n = kids().length;
-  const day = tasks("daily").reduce((a, t) => { const c = kids().filter(k => okFor(t, k.id)).length; return a + t.amount * (t.mode === "each" ? c : Math.min(c, 1)) * t.days.length / 7; }, 0) * 30.4;
-  const we = sum(tasks("weekend").sort((a, b) => b.amount - a.amount).slice(0, n * 2)) * 4.35;
+  const day = tasks("daily").reduce((a, t) => { const c = kids().filter(k => okFor(t, k.id)).length; return a + t.amount * (t.mode === "each" ? c : Math.min(c, 1)) * t.days.length * (t.freq === "month" ? 1 : t.freq === "2weeks" ? 2.17 : 4.34); }, 0);
+  // Moyenne sur un an des tâches les mieux payées de chaque week-end
+  let we = 0; const l = tasks("weekend").sort((a, b) => b.amount - a.amount), w = weekendOf(today());
+  for (let i = 0; i < 52; i++) we += sum(l.filter(t => isDue(t, addDays(w, i * 7))).slice(0, n * 2)) / 12;
   return { day, we };
 }
 const expired = e => e.type === "weekend" && e.status === "todo" && today() > addDays(e.date, 1);
@@ -299,7 +321,7 @@ function moneyView() {
 }
 function tasksView() {
   const b = budget();
-  const tl = ty => list("tasks").filter(t => t.type === ty).sort((a, z) => z.active - a.active || a.order - z.order).map(t => `<div class="card" ${t.active ? "" : 'style="opacity:.65"'}><div class="row"><span class="emo">${esc(t.emoji)}</span><div class="grow"><h3>${esc(t.title)}</h3><p class="mut">${t.active ? "" : "Désactivée. "}${t.kidIds.length ? t.kidIds.map(i => esc((DB.kids[i] || {}).name)).join(", ") : "Tous"}${ty === "daily" ? (t.mode === "each" ? ", chacun la sienne" : ", à tour de rôle") : ""}</p></div></div>
+  const tl = ty => list("tasks").filter(t => t.type === ty).sort((a, z) => z.active - a.active || a.order - z.order).map(t => `<div class="card" ${t.active ? "" : 'style="opacity:.65"'}><div class="row"><span class="emo">${esc(t.emoji)}</span><div class="grow"><h3>${esc(t.title)}</h3><p class="mut">${t.active ? "" : "Désactivée. "}${t.kidIds.length ? t.kidIds.map(i => esc((DB.kids[i] || {}).name)).join(", ") : "Tous"}${ty === "daily" ? (t.mode === "each" ? ", chacun la sienne" : ", à tour de rôle") : ""}<br>${freqText(t)}</p></div></div>
     <div class="row gap"><button class="step" data-action="price" data-id="${t.id}" data-by="-1" aria-label="Baisser le tarif : ${esc(t.title)}">−</button><span class="money price">${eur(t.amount)}</span><button class="step" data-action="price" data-id="${t.id}" data-by="1" aria-label="Augmenter le tarif : ${esc(t.title)}">+</button><span class="grow"></span><button data-action="editTask" data-id="${t.id}">Modifier</button></div></div>`).join("");
   return `<div class="sum"><p>Budget maximum estimé par mois</p><p class="money">${eur(b.day + b.we)}</p><p>${eur(b.day)} au quotidien, ${eur(b.we)} le week-end</p></div>
     <h2>Tâches quotidiennes</h2>${tl("daily")}<button class="pri" data-action="editTask" data-id="" data-type="daily">+ Ajouter une tâche quotidienne</button>
@@ -348,7 +370,7 @@ async function draw(slot, joker) {
   spin = null; render();
   modal(`<div class="center"><p style="font-size:64px;line-height:1.2">${esc(t.emoji)}</p><h2>${esc(t.title)}</h2><p class="money" style="font-size:36px">${eur(t.amount)}</p><div class="acts"><button class="pri" data-action="close">C\u2019est parti</button></div></div>`);
 }
-const decide = (ids, d, from = ["done"]) => tx(ids.map(i => "entries/" + i), l => l.flatMap((e, i) => e && from.includes(e.status) && !e.payoutId ? [["upd", "entries/" + ids[i], d]] : []));
+const decide = (ids, d, from = ["done"]) => tx(ids.map(i => "entries/" + i), l => l.flatMap((e, i) => e && from.includes(e.status) && !e.payoutId ? [["upd", "entries/" + ids[i], d.status === "validated" ? { ...d, settled: !e.amount } : d]] : []));
 const DAYS = [[1, "Lun"], [2, "Mar"], [3, "Mer"], [4, "Jeu"], [5, "Ven"], [6, "Sam"], [0, "Dim"]];
 const ACTIONS = {
   tab: d => { tab = d.id; render(); scrollTo(0, 0); },
@@ -399,9 +421,10 @@ const ACTIONS = {
   dropKid: d => ask("Retirer " + DB.kids[d.id].name + " ?", "Son accès est coupé et l\u2019enfant disparaît des listes. Son historique est conservé. Solde d\u2019abord sa cagnotte.", "Retirer", () => { const k = DB.kids[d.id]; return write([["upd", "kids/" + d.id, { active: false, login: "", uid: "" }], ...(k.uid ? [["del", "members/" + k.uid]] : []), ...(k.login ? [["del", "logins/" + k.login]] : [])]); }),
   code: d => modal(`<h2>Code de ${esc(DB.kids[d.id].name)}</h2><form data-form="code" data-id="${d.id}"><p>L\u2019enfant entrera avec son prénom et ce code.${DB.kids[d.id].login ? " L\u2019ancien code ne marchera plus." : ""}</p><label>Code (6 caractères minimum)<input name="pw" required minlength="6" autocomplete="off"></label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}</div></form>`),
   editTask: d => {
-    const t = DB.tasks[d.id] || { type: d.type, title: "", emoji: "🧹", amount: d.type === "daily" ? 30 : 300, kidIds: [], days: [0, 1, 2, 3, 4, 5, 6], mode: "rotate", active: true }, day = t.type === "daily";
-    modal(`<h2>${day ? "Tâche quotidienne" : "Tâche du week-end"}</h2><form data-form="task" data-id="${d.id}" data-type="${t.type}"><label>Nom<input name="title" required maxlength="50" value="${esc(t.title)}"></label><label>Emoji<input name="emoji" required maxlength="8" value="${esc(t.emoji)}"></label><label>Montant (€)<input name="amount" required inputmode="decimal" value="${(t.amount / 100).toFixed(2).replace(".", ",")}"></label>
-      ${day ? `<label>Répartition<select name="mode"><option value="rotate">À tour de rôle, un enfant par jour</option><option value="each" ${t.mode === "each" ? "selected" : ""}>Chacun la sienne, tous les jours</option></select></label><label>Jours</label>${DAYS.map(([v, n]) => `<label class="chk"><input type="checkbox" name="days" value="${v}" ${t.days.includes(v) ? "checked" : ""}>${n}</label>`).join("")}` : ""}
+    const t = DB.tasks[d.id] || { type: d.type, title: "", emoji: "🧹", amount: d.type === "daily" ? 30 : 300, kidIds: [], days: [0, 1, 2, 3, 4, 5, 6], mode: "rotate", active: true }, day = t.type === "daily", now = weekNo(today()) % 2;
+    modal(`<h2>${day ? "Tâche quotidienne" : "Tâche du week-end"}</h2><form data-form="task" data-id="${d.id}" data-type="${t.type}"><label>Nom<input name="title" required maxlength="50" value="${esc(t.title)}"></label><label>Emoji<input name="emoji" required maxlength="8" value="${esc(t.emoji)}"></label><label>Montant (€), 0 si elle ne rapporte rien<input name="amount" required inputmode="decimal" value="${(t.amount / 100).toFixed(2).replace(".", ",")}"></label>
+      <label>Fréquence<select name="freq">${[["week0", day ? "Chaque semaine" : "Chaque week-end"], ["2weeks" + now, (day ? "Une semaine" : "Un week-end") + " sur deux, dès " + (day ? "cette semaine" : "ce week-end")], ["2weeks" + (1 - now), (day ? "Une semaine" : "Un week-end") + " sur deux, dès " + (day ? "la semaine prochaine" : "le week-end prochain")], ["month0", day ? "Une fois par mois (première semaine)" : "Une fois par mois (premier week-end)"]].map(([v, n]) => `<option value="${v}" ${v === (t.freq || "week") + (t.phase || 0) ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      ${day ? `<label>Répartition<select name="mode"><option value="rotate">À tour de rôle, un enfant à chaque fois</option><option value="each" ${t.mode === "each" ? "selected" : ""}>Chacun la sienne</option></select></label><label>Jours</label>${DAYS.map(([v, n]) => `<label class="chk"><input type="checkbox" name="days" value="${v}" ${t.days.includes(v) ? "checked" : ""}>${n}</label>`).join("")}` : ""}
       <label>Pour qui</label>${kids().map(k => `<label class="chk"><input type="checkbox" name="kidIds" value="${k.id}" ${okFor(t, k.id) ? "checked" : ""}>${esc(k.name)}</label>`).join("")}
       <label class="chk" style="display:flex"><input type="checkbox" name="active" ${t.active ? "checked" : ""}>Tâche active</label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}</div></form>`);
   },
@@ -409,7 +432,7 @@ const ACTIONS = {
   price: d => tx(["tasks/" + d.id], ([t]) => {
     if (!t) return [];
     const st = t.type === "daily" ? 5 : 50, up = d.by > 0;
-    const n = Math.min(100000, Math.max(st, up ? (Math.floor(t.amount / st) + 1) * st : (Math.ceil(t.amount / st) - 1) * st));
+    const n = Math.min(100000, Math.max(0, up ? (Math.floor(t.amount / st) + 1) * st : (Math.ceil(t.amount / st) - 1) * st));
     return n === t.amount ? [] : [["upd", "tasks/" + d.id, { amount: n }]];
   }),
   seed: () => modal(`<h2>Les enfants</h2><form data-form="seed"><label>Prénoms ou surnoms, séparés par des virgules<input name="names" required maxlength="120" autocomplete="off"></label><div class="acts"><button class="pri">Commencer</button>${CANCEL}</div></form>`),
@@ -436,7 +459,7 @@ const ACTIONS = {
     i.click();
   }
 };
-const money = v => { const c = cents(v); if (!(c > 0 && c <= 100000)) throw new Error("Montant invalide"); return c; };
+const money = (v, min = 1) => { const c = cents(v); if (!(c >= min && c <= 100000)) throw new Error("Montant invalide"); return c; };
 const FORMS = {
   seed: async f => {
     const o = [], names = [...new Set(f.get("names").split(",").map(x => x.trim().slice(0, 20)).filter(Boolean))];
@@ -478,7 +501,7 @@ const FORMS = {
     const old = DB.tasks[d.id], ks = f.getAll("kidIds"), days = f.getAll("days").map(Number);
     if (!ks.length) throw new Error("Choisis au moins un enfant");
     if (d.type === "daily" && !days.length) throw new Error("Choisis au moins un jour");
-    return write([["set", "tasks/" + (d.id || uid()), { type: d.type, title: f.get("title").trim(), emoji: f.get("emoji").trim(), amount: money(f.get("amount")), mode: f.get("mode") || "rotate", days, kidIds: ks.length === kids().length ? [] : ks, order: old ? old.order : list("tasks").filter(t => t.type === d.type).length, active: !!f.get("active") }]]);
+    return write([["set", "tasks/" + (d.id || uid()), { type: d.type, title: f.get("title").trim(), emoji: f.get("emoji").trim(), amount: money(f.get("amount"), 0), freq: f.get("freq").slice(0, -1), phase: +f.get("freq").slice(-1), mode: f.get("mode") || "rotate", days, kidIds: ks.length === kids().length ? [] : ks, order: old ? old.order : list("tasks").filter(t => t.type === d.type).length, active: !!f.get("active") }]]);
   }
 };
 function errMsg(e) {
