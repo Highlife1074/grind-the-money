@@ -1,0 +1,117 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isParent() {
+      return signedIn() && exists(/databases/$(database)/documents/config/main)
+        && get(/databases/$(database)/documents/config/main).data.parentUid == request.auth.uid;
+    }
+    function isKid() { return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)); }
+    function myKid() { return get(/databases/$(database)/documents/members/$(request.auth.uid)).data.kidId; }
+    function day(s) {
+      let p = s.split('-');
+      return timestamp.date(int(p[0]), int(p[1]), int(p[2]));
+    }
+    // Marge de 14 h pour les fuseaux horaires
+    function within(s, hours) {
+      return request.time > day(s) - duration.value(14, 'h') && request.time < day(s) + duration.value(hours, 'h');
+    }
+    function entryId(d) { return 'w_' + d.date + '_' + d.kidId + '_' + d.slot; }
+
+    // Le tout premier compte cree devient le parent, une seule fois.
+    match /config/main {
+      allow get: if true;
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['parentUid'])
+        && request.resource.data.parentUid == request.auth.uid;
+    }
+    match /members/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read, write: if isParent();
+    }
+    // Prenom de connexion -> identifiant technique (aucun code secret ici)
+    match /logins/{name} {
+      allow get: if true;
+      allow write: if isParent();
+    }
+    match /kids/{id} {
+      allow read: if isKid() || isParent();
+      allow write: if isParent();
+    }
+    match /tasks/{id} {
+      allow read: if isKid() || isParent();
+      allow write: if isParent();
+    }
+    match /payouts/{id} {
+      allow read: if isParent() || (isKid() && resource.data.kidId == myKid());
+      allow write: if isParent();
+    }
+    match /jokers/{id} {
+      allow read: if isKid() || isParent();
+      allow create: if isKid() && request.resource.data.kidId == myKid()
+        && id == request.resource.data.month + '_' + myKid();
+      allow write: if isParent();
+    }
+    match /claims/{id} {
+      allow read: if isKid() || isParent();
+      allow create: if isKid() && request.resource.data.kidId == myKid()
+        && id == request.resource.data.date + '_' + request.resource.data.taskId
+        && getAfter(/databases/$(database)/documents/entries/$(entryId(request.resource.data))).data.taskId == request.resource.data.taskId;
+      allow delete: if isKid() && resource.data.kidId == myKid()
+        && getAfter(/databases/$(database)/documents/entries/$(entryId(resource.data))).data.taskId != resource.data.taskId;
+      allow write: if isParent();
+    }
+
+    match /entries/{id} {
+      function task(d) { return get(/databases/$(database)/documents/tasks/$(d.taskId)).data; }
+      function matchesTask(d, type) {
+        let t = task(d);
+        return t.active == true && t.type == type && d.type == type && d.amount == t.amount
+          && d.title == t.title && d.emoji == t.emoji
+          && (t.kidIds.size() == 0 || d.kidId in t.kidIds);
+      }
+      function claimed(d) {
+        return !exists(/databases/$(database)/documents/claims/$(d.date + '_' + d.taskId))
+          && getAfter(/databases/$(database)/documents/claims/$(d.date + '_' + d.taskId)).data.kidId == d.kidId;
+      }
+      function freshEntry(d) {
+        return d.keys().hasOnly(['kidId','taskId','type','slot','date','month','title','emoji','amount','status','settled','note','payoutId','createdAt','doneAt'])
+          && d.kidId == myKid() && d.month == d.date[0:7]
+          && d.settled == false && d.payoutId == null && d.note == '';
+      }
+      function newDaily(d) {
+        return id == 'd_' + d.date + '_' + d.taskId + '_' + d.kidId
+          && d.status == 'done' && within(d.date, 38) && matchesTask(d, 'daily');
+      }
+      function bonusOpen(d) {
+        return d.slot == 'main' || (d.slot == 'bonus'
+          && get(/databases/$(database)/documents/entries/$('w_' + d.date + '_' + d.kidId + '_main')).data.status in ['done','validated']);
+      }
+      function newWeekend(d) {
+        return id == entryId(d) && d.status == 'todo' && within(d.date, 62)
+          && matchesTask(d, 'weekend') && claimed(d) && bonusOpen(d);
+      }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function kidTick(b, a) {
+        return changed().hasOnly(['status','doneAt']) && (
+          (b.status == 'todo' && a.status == 'done' && within(b.date, 62))
+          || (b.status == 'redo' && a.status == 'done')
+          || (b.status == 'done' && a.status == 'todo' && b.type == 'weekend'));
+      }
+      function jokerSpin(b, a) {
+        return b.type == 'weekend' && b.status == 'todo' && within(b.date, 62)
+          && changed().hasOnly(['taskId','title','emoji','amount'])
+          && !exists(/databases/$(database)/documents/jokers/$(b.month + '_' + b.kidId))
+          && existsAfter(/databases/$(database)/documents/jokers/$(b.month + '_' + b.kidId))
+          && matchesTask(a, 'weekend') && claimed(a);
+      }
+      allow get: if isParent() || (isKid() && (resource == null || resource.data.kidId == myKid()));
+      allow list: if isParent() || (isKid() && resource.data.kidId == myKid());
+      allow create: if isParent() || (isKid() && freshEntry(request.resource.data)
+        && (newDaily(request.resource.data) || newWeekend(request.resource.data)));
+      allow update: if isParent() || (isKid() && resource.data.kidId == myKid() && resource.data.settled == false
+        && (kidTick(resource.data, request.resource.data) || jokerSpin(resource.data, request.resource.data)));
+      allow delete: if isParent() || (isKid() && resource.data.kidId == myKid()
+        && resource.data.type == 'daily' && resource.data.status == 'done');
+    }
+  }
+}

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B5D3B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Grind">
+<meta name="robots" content="noindex">
+<title>Grind the Money</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🪙</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<style>
+:root{color-scheme:light;--ink:#10291D;--mut:#52665B;--bg:#E9F1EC;--card:#fff;--line:#CFDDD4;--green:#0B5D3B;--gold:#FFC42E;--red:#B3261E;--kid:#0B5D3B;--disp:"Lilita One",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.45 Nunito,system-ui,sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+h1,h2,h3,p{margin:0}h1,h2,.money{font-family:var(--disp);font-weight:400;line-height:1.1}
+h2{font-size:22px;margin:26px 0 10px}h3{font-size:17px;font-weight:800}
+.top{background:var(--kid);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+.top>div,main,nav>div{max-width:680px;margin:auto}.top>div{display:flex;align-items:center;gap:10px}
+.top h1{font-size:22px;flex:1}.top button{background:none;border:1.5px solid #ffffff88;color:#fff}
+main{padding:16px}
+button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padding:10px 14px;min-height:44px;font-weight:800;background:#DCE8E1;color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.pri{background:var(--green);color:#fff}.gold{background:var(--gold);color:var(--ink)}.dang{background:#F9E1DF;color:var(--red)}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:12px}.grow{flex:1;min-width:0}.wrap{flex-wrap:wrap}.gap{margin-top:12px}
+.emo{font-size:28px;width:36px;text-align:center;flex:none}.mut{color:var(--mut);font-size:14px}.amt{font-weight:800;white-space:nowrap}
+.tick{width:48px;height:48px;padding:0;border-radius:50%;background:#fff;border:3px solid var(--kid);color:transparent;font-size:22px;flex:none}
+.tick.on{background:var(--kid);color:#fff}.tick:disabled{opacity:1;border-color:var(--line)}.tick.on:disabled{border-color:var(--kid)}
+.note{color:var(--red);font-weight:700;font-size:14px}
+.sum{background:var(--kid);color:#fff;border-radius:20px;padding:18px;margin-bottom:12px}.sum .money{font-size:46px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.three .card{padding:12px 10px;margin:0}.three .mut{font-size:13px}.three .money{font-size:21px}
+.wheel{position:relative;width:min(84vw,340px);aspect-ratio:1;margin:18px auto}
+.wheel svg{width:100%;height:100%;display:block;transition:transform 4.2s cubic-bezier(.12,.7,.1,1)}
+.wheel:before{content:"";position:absolute;z-index:2;top:-10px;left:50%;margin-left:-15px;border:15px solid transparent;border-top:28px solid var(--ink)}
+.wheel .hub{position:absolute;inset:36%;border-radius:50%;background:var(--gold);border:5px solid var(--ink);font:400 20px var(--disp);padding:0}
+.center{text-align:center}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav>div{display:flex;gap:4px}nav button{flex:1;background:none;font-size:13px;padding:4px 2px;line-height:1.25;color:var(--mut);position:relative}
+nav button b{display:block;font-size:21px}nav button.on{color:var(--ink);background:#DCE8E1}
+.bdg{position:absolute;top:0;left:calc(50% + 8px);background:var(--red);color:#fff;border-radius:10px;font-size:12px;padding:0 6px;min-width:19px}
+label{display:block;font-weight:800;margin-top:14px}input:not([type=checkbox]),select{width:100%;padding:11px;border:1.5px solid #8FA598;border-radius:10px;background:#fff;color:var(--ink);margin-top:4px;min-height:46px}
+.chk{display:inline-flex;align-items:center;gap:7px;margin:8px 14px 0 0;min-height:36px}.chk input{width:21px;height:21px;accent-color:var(--green)}
+dialog{border:0;border-radius:20px;padding:20px;width:min(94vw,460px);max-height:90vh;color:var(--ink)}dialog::backdrop{background:#10291Dbb}
+dialog h2{margin-top:0}.acts{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}.acts button{flex:1}
+#toast{position:fixed;bottom:calc(94px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:90vw}#toast.on{opacity:1}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;margin-right:7px}
+.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:8px 4px;text-align:center;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child{text-align:left}
+.local{background:var(--gold);padding:8px 16px;text-align:center;font-weight:700;font-size:14px}
+.login{max-width:400px;margin:6vh auto 0}.login .money{font-size:42px;margin-bottom:8px}
+@media(prefers-reduced-motion:reduce){.wheel svg{transition-duration:.01s}}
+</style>
+</head>
+<body>
+<div id="app"></div><dialog id="dlg"></dialog><div id="toast" role="status"></div>
+<script>
+// Configuration Firebase (valeurs publiques, protégées par firestore.rules)
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD1wbSIgkunavZVwVsSc97_fW15efeYTAs",
+  authDomain: "grind-the-money.firebaseapp.com",
+  projectId: "grind-the-money",
+  storageBucket: "grind-the-money.firebasestorage.app",
+  messagingSenderId: "46334794740",
+  appId: "1:46334794740:web:2944439b8364608112b7a1"
+};
+
+/* ---------- Outils ---------- */
+const LOCAL = !FIREBASE_CONFIG.apiKey;
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const eur = c => (c / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+const pad = n => String(n).padStart(2, "0");
+const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const parse = s => { const p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2], 12); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const today = () => iso(new Date());
+const dayNum = s => Math.round(Date.UTC(...s.split("-").map((x, i) => i === 1 ? x - 1 : +x)) / 864e5);
+const fmtDay = s => parse(s).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+const fmtMonth = m => parse(m + "-01").toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const slug = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const cents = v => Math.round(parseFloat(String(v).replace(",", ".")) * 100);
+const isWeekend = s => [0, 6].includes(parse(s).getDay());
+// Samedi du week-end en cours, sinon du prochain
+const weekendOf = s => { const g = parse(s).getDay(); return addDays(s, g === 0 ? -1 : 6 - g); };
+const prevMonth = m => iso(new Date(+m.slice(0, 4), +m.slice(5) - 2, 1, 12)).slice(0, 7);
+const sum = l => l.reduce((a, e) => a + e.amount, 0);
+const COLORS = ["#2456C9", "#B8286A", "#A84B08", "#6A3FB5", "#0A7280"];
+const WHEEL = ["#2456C9", "#B8286A", "#E07A10", "#0B7A4B", "#6A3FB5", "#0A7280"];
+const COLS = ["kids", "tasks", "entries", "payouts", "claims", "jokers"];
+
+let DB = blank(), ME = null, tab = "", loading = 0, enterN = 0, spin = null, toastT, needSetup = false, denied = false;
+function blank() { return { kids: {}, tasks: {}, entries: {}, payouts: {}, claims: {}, jokers: {} }; }
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 3200); }
+
+/* ---------- Données : Firebase, ou mode essai local ---------- */
+let fs, auth, subs = [];
+const localLoad = () => JSON.parse(localStorage.getItem("grind") || "null");
+const localSave = () => localStorage.setItem("grind", JSON.stringify(DB));
+// Lit des documents puis applique des opérations [type, chemin, données], tout ou rien
+async function tx(reads, fn) {
+  if (LOCAL) {
+    const ops = fn(reads.map(p => { const [c, i] = p.split("/"); return DB[c][i] || null; }));
+    ops.forEach(([o, p, d]) => {
+      const [c, i] = p.split("/"); if (!DB[c]) return;
+      if (o === "del") delete DB[c][i]; else DB[c][i] = o === "set" ? { ...d } : { ...DB[c][i], ...d };
+    });
+    localSave(); render(); return;
+  }
+  await fs.runTransaction(async t => {
+    const s = await Promise.all(reads.map(p => t.get(fs.doc(p))));
+    fn(s.map(x => x.exists ? x.data() : null)).forEach(([o, p, d]) => {
+      const r = fs.doc(p); if (o === "del") t.delete(r); else if (o === "set") t.set(r, d); else t.update(r, d);
+    });
+  });
+}
+const write = ops => tx([], () => ops);
+function unsub() { subs.forEach(f => f()); subs = []; loading = 0; DB = blank(); }
+function subscribe() {
+  const kid = ME.role === "kid" ? ME.kidId : null, m = today().slice(0, 7);
+  const mine = r => kid ? r.where("kidId", "==", kid) : r;
+  const parts = [{}, {}];
+  const listen = (q, cb) => { let first = true; loading++; subs.push(q.onSnapshot(s => { if (first) { first = false; loading--; } const o = {}; s.forEach(d => o[d.id] = d.data()); cb(o); render(); },
+    () => toast("Connexion aux données impossible"))); };
+  ["kids", "tasks"].forEach(c => listen(fs.collection(c), o => DB[c] = o));
+  listen(mine(fs.collection("payouts")), o => DB.payouts = o);
+  listen(fs.collection("claims").where("date", ">=", addDays(weekendOf(today()), -7)), o => DB.claims = o);
+  listen(fs.collection("jokers").where("month", ">=", m), o => DB.jokers = o);
+  // Mois récents + tout ce qui n'est pas encore soldé
+  [q => q.where("month", "in", [m, prevMonth(m)]), q => q.where("settled", "==", false)].forEach((f, i) =>
+    listen(f(mine(fs.collection("entries"))), o => { parts[i] = o; DB.entries = { ...parts[0], ...parts[1] }; }));
+}
+
+/* ---------- Règles du jeu ---------- */
+const list = c => Object.entries(DB[c]).map(([id, d]) => ({ ...d, id }));
+const kids = () => list("kids").filter(k => k.active).sort((a, b) => a.order - b.order);
+const tasks = t => list("tasks").filter(x => x.type === t && x.active).sort((a, b) => a.order - b.order);
+const okFor = (t, k) => !t.kidIds.length || t.kidIds.includes(k);
+function planned(kidId, date) {
+  return tasks("daily").filter(t => {
+    if (!t.days.includes(parse(date).getDay()) || !okFor(t, kidId)) return false;
+    if (t.mode === "each") return true;
+    const l = kids().filter(k => okFor(t, k.id));
+    return l.length && l[(dayNum(date) + t.order) % l.length].id === kidId;
+  });
+}
+const dailyId = (d, t, k) => "d_" + d + "_" + t + "_" + k;
+const wkId = (d, k, s) => "w_" + d + "_" + k + "_" + s;
+function dayList(k, d) {
+  const l = planned(k, d).map(t => DB.entries[dailyId(d, t.id, k)] ? { ...DB.entries[dailyId(d, t.id, k)], id: dailyId(d, t.id, k) } : { ...t, taskId: t.id, id: null, status: "todo" });
+  list("entries").filter(e => e.type === "daily" && e.kidId === k && e.date === d && !l.some(x => x.id === e.id)).forEach(e => l.push(e));
+  return l;
+}
+function pool(kidId, slot, joker, skip = []) {
+  const w = weekendOf(today()), last = addDays(w, -7), cur = DB.entries[wkId(w, kidId, slot)];
+  const free = tasks("weekend").filter(t => okFor(t, kidId) && !skip.includes(t.id) && !DB.claims[w + "_" + t.id] && !(joker && cur && cur.taskId === t.id));
+  const fresh = free.filter(t => (DB.claims[last + "_" + t.id] || {}).kidId !== kidId);
+  return fresh.length ? fresh : free;
+}
+function accounts(k) {
+  const e = list("entries").filter(x => x.kidId === k), p = list("payouts").filter(x => x.kidId === k);
+  return {
+    wait: sum(e.filter(x => x.status === "done")),
+    won: e.filter(x => x.status === "validated" && !x.payoutId),
+    due: p.filter(x => x.status === "released"), paid: p.filter(x => x.status === "paid")
+  };
+}
+function streak(k) {
+  let d = today(), n = 0;
+  const ok = x => list("entries").some(e => e.kidId === k && e.type === "daily" && e.date === x && ["done", "validated"].includes(e.status));
+  if (!ok(d)) d = addDays(d, -1);
+  for (let i = 0; i < 60; i++, d = addDays(d, -1)) { if (ok(d)) n++; else if (planned(k, d).length) break; }
+  return n;
+}
+function budget() {
+  const n = kids().length;
+  const day = tasks("daily").reduce((a, t) => { const c = kids().filter(k => okFor(t, k.id)).length; return a + t.amount * (t.mode === "each" ? c : Math.min(c, 1)) * t.days.length / 7; }, 0) * 30.4;
+  const we = sum(tasks("weekend").sort((a, b) => b.amount - a.amount).slice(0, n * 2)) * 4.35;
+  return { day, we };
+}
+const expired = e => e.type === "weekend" && e.status === "todo" && today() > addDays(e.date, 1);
+const STATUS = { todo: "À faire", done: "En attente de validation", validated: "Validée", redo: "À refaire", refused: "Refusée" };
+
+/* ---------- Écrans ---------- */
+function render() {
+  if (spin) return;
+  const a = $("#app"), y = scrollY;
+  document.documentElement.style.setProperty("--kid", "#0B5D3B");
+  if (!ME) { a.innerHTML = loginView(); return; }
+  const parent = ME.role === "parent", kid = !parent && DB.kids[ME.kidId];
+  if (kid) document.documentElement.style.setProperty("--kid", kid.color);
+  const tabs = parent
+    ? [["check", "✅", "À valider", list("entries").filter(e => e.status === "done").length], ["week", "📅", "Semaine"], ["money", "🪙", "Comptes", kids().filter(k => accounts(k.id).won.some(e => e.month < today().slice(0, 7))).length], ["set", "⚙️", "Réglages"]]
+    : [["day", "✅", "Aujourd\u2019hui"], ["wheel", "🎡", "Roulette"], ["bank", "🪙", "Cagnotte"]];
+  if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
+  const view = loading || (!parent && !kid) ? "<p>Chargement…</p>" : { check: checkView, week: weekView, money: moneyView, set: setView, day: dayView, wheel: wheelView, bank: bankView }[tab]();
+  a.innerHTML = (LOCAL ? `<div class="local">Mode essai : données sur cet appareil seulement</div>` : "") +
+    `<header class="top"><div><h1>${kid ? esc(kid.emoji + " " + kid.name) : "Grind the Money"}</h1><button data-action="logout">${LOCAL ? "Changer" : "Quitter"}</button></div></header>
+    <main>${view}</main><nav><div>${tabs.map(t => `<button data-action="tab" data-id="${t[0]}" class="${t[0] === tab ? "on" : ""}" ${t[0] === tab ? 'aria-current="page"' : ""}><b>${t[1]}</b>${t[2]}${t[3] ? `<span class="bdg">${t[3]}</span>` : ""}</button>`).join("")}</div></nav>`;
+  scrollTo(0, y);
+}
+function loginView() {
+  if (LOCAL) return `<main class="login"><h1 class="money">Grind the Money</h1><p>Mode essai, sans mot de passe. Qui es-tu ?</p>
+    <div class="gap"><button class="pri" style="width:100%" data-action="as" data-id="">Parent</button></div>
+    ${kids().map(k => `<div class="gap"><button style="width:100%;color:#fff;background:${esc(k.color)}" data-action="as" data-id="${k.id}">${esc(k.emoji + " " + k.name)}</button></div>`).join("")}</main>`;
+  if (denied) return `<main class="login"><h1 class="money">Accès retiré</h1><p>Ce compte n\u2019est plus relié à la famille. Demande un nouveau code à ton parent.</p><button class="pri gap" data-action="logout">Retour</button></main>`;
+  return `<main class="login"><h1 class="money">Grind the Money</h1><p>${needSetup ? "Premier lancement : crée le compte parent. Il sera le seul à pouvoir valider et débloquer l\u2019argent." : "Tâches faites, argent gagné."}</p>
+    <form data-form="${needSetup ? "signup" : "login"}"><label>${needSetup ? "Ton e-mail" : "Prénom (ou e-mail du parent)"}<input name="who" required autocomplete="username" autocapitalize="none" ${needSetup ? 'type="email"' : ""}></label>
+    <label>${needSetup ? "Mot de passe (8 caractères minimum)" : "Code ou mot de passe"}<input name="pw" type="password" required minlength="${needSetup ? 8 : 6}" autocomplete="${needSetup ? "new-password" : "current-password"}"></label>
+    <div class="acts"><button class="pri">${needSetup ? "Créer le compte parent" : "Entrer"}</button></div></form></main>`;
+}
+function taskRow(e) {
+  const on = ["done", "validated"].includes(e.status), lock = ["validated", "refused"].includes(e.status) || expired(e);
+  const attrs = e.id ? `data-action="tick" data-id="${e.id}"` : `data-action="tickNew" data-id="${e.taskId}"`;
+  return `<div class="card row"><span class="emo">${esc(e.emoji)}</span><div class="grow"><h3>${esc(e.title)}</h3><p class="mut">${expired(e) ? "Expirée" : STATUS[e.status]}</p>${e.note ? `<p class="note">${esc(e.note)}</p>` : ""}</div>
+    <span class="amt">${eur(e.amount)}</span><button class="tick ${on ? "on" : ""}" ${lock ? "disabled" : ""} ${attrs} aria-pressed="${on}" aria-label="${esc(e.title)} : fait">✓</button></div>`;
+}
+function dayView() {
+  const k = ME.kidId, l = dayList(k, today()), s = streak(k);
+  const redo = list("entries").filter(e => e.kidId === k && e.status === "redo" && !(e.type === "daily" && e.date === today()));
+  const we = isWeekend(today()) ? ["main", "bonus"].map(x => wkId(weekendOf(today()), k, x)).filter(i => DB.entries[i] && DB.entries[i].status !== "redo").map(i => ({ ...DB.entries[i], id: i })) : [];
+  return `<h2 style="margin-top:4px">${esc(fmtDay(today()))}</h2>${s ? `<p>🔥 ${s} jour${s > 1 ? "s" : ""} de suite</p>` : ""}
+    ${redo.length ? `<h2>À refaire</h2>${redo.map(taskRow).join("")}` : ""}
+    <h2>Mes tâches du jour</h2>${l.map(taskRow).join("") || `<div class="card">Aucune tâche aujourd\u2019hui.</div>`}
+    ${isWeekend(today()) ? `<h2>Mon week-end</h2>${we.map(taskRow).join("")}${we.length < 2 ? `<button class="gold" data-action="tab" data-id="wheel">🎡 Voir la roulette</button>` : ""}` : ""}`;
+}
+function wheelSvg(p) {
+  const n = p.length, pt = (a, r) => [100 + r * Math.sin(a), 100 - r * Math.cos(a)].map(x => x.toFixed(2)).join(" ");
+  const s = p.map((t, i) => {
+    const a = 2 * Math.PI * i / n, b = 2 * Math.PI * (i + 1) / n, m = (a + b) / 2, c = WHEEL[i === n - 1 && n % WHEEL.length === 1 && n > 1 ? 2 : i % WHEEL.length];
+    const [x, y] = pt(m, 70).split(" ");
+    return (n === 1 ? `<circle cx="100" cy="100" r="97" fill="${c}"/>` : `<path d="M100 100L${pt(a, 97)}A97 97 0 ${n < 2 ? 1 : 0} 1 ${pt(b, 97)}Z" fill="${c}" stroke="#fff" stroke-width="2"/>`)
+      + `<text x="${x}" y="${y}" font-size="${n > 9 ? 17 : 24}" text-anchor="middle" dominant-baseline="central" transform="rotate(${m * 180 / Math.PI} ${x} ${y})">${esc(t.emoji)}</text>`;
+  }).join("");
+  return `<svg viewBox="0 0 200 200" aria-hidden="true">${s}<circle cx="100" cy="100" r="97" fill="none" stroke="#10291D" stroke-width="5"/></svg>`;
+}
+function wheelView() {
+  const k = ME.kidId, w = weekendOf(today()), open = isWeekend(today());
+  const main = DB.entries[wkId(w, k, "main")], bonus = DB.entries[wkId(w, k, "bonus")];
+  const jok = !DB.jokers[w.slice(0, 7) + "_" + k];
+  const slot = !main ? "main" : !bonus && ["done", "validated"].includes(main.status) ? "bonus" : null;
+  let h = "";
+  if (slot || !open) {
+    const p = pool(k, slot || "main");
+    h += `<h2 class="center" style="margin-top:4px">${!open ? "Rendez-vous samedi" : slot === "bonus" ? "Tente ta tâche bonus" : "Ta tâche du week-end"}</h2>
+      <p class="center">${!open ? "La roulette ouvre samedi. Voici ce qui peut tomber :" : slot === "bonus" ? "Elle est facultative, et elle rapporte en plus." : "Un seul tirage : la roue décide."}</p>`;
+    h += p.length ? `<div class="wheel">${wheelSvg(p)}<button class="hub" data-action="spin" data-id="${slot || "main"}" ${open ? "" : "disabled"}>${open ? "GO" : "🔒"}</button></div>
+      <div class="card">${p.map(t => `<div class="row"><span class="emo">${esc(t.emoji)}</span><span class="grow">${esc(t.title)}</span><span class="amt">${eur(t.amount)}</span></div>`).join("")}</div>` : `<div class="card">Aucune tâche disponible. Demande à ton parent d\u2019en ajouter.</div>`;
+  }
+  const show = (e, s, n) => e ? `<h2>${n}</h2>${taskRow({ ...e, id: wkId(w, k, s) })}${open && e.status === "todo" && jok && pool(k, s, true).length ? `<button class="gold" data-action="joker" data-id="${s}">🃏 Utiliser mon joker du mois et relancer</button>` : ""}` : "";
+  h += show(main, "main", "Tâche du week-end") + show(bonus, "bonus", "Tâche bonus");
+  if (open && main && !bonus && !slot) h += `<p class="mut gap">Coche ta tâche une fois faite pour ouvrir le tirage bonus.</p>`;
+  return h;
+}
+function payoutRows(l, act) {
+  return l.sort((a, b) => b.createdAt - a.createdAt).map(p => `<div class="card row"><div class="grow"><h3>${esc(fmtMonth(p.month))}</h3><p class="mut">${p.status === "paid" ? "Versé le " + new Date(p.paidAt).toLocaleDateString("fr-FR") : "Débloqué, à verser"}</p></div><span class="amt">${eur(p.amount)}</span>${act && p.status === "released" ? `<button class="gold" data-action="paid" data-id="${p.id}">Marquer versé</button>` : ""}</div>`).join("");
+}
+function bankView() {
+  const a = accounts(ME.kidId), won = a.won.sort((x, y) => y.date.localeCompare(x.date));
+  return `<div class="sum"><p>Gagné, débloqué en fin de mois</p><p class="money">${eur(sum(won))}</p></div>
+    <div class="three"><div class="card"><p class="mut">En attente</p><p class="money">${eur(a.wait)}</p></div><div class="card"><p class="mut">À recevoir</p><p class="money">${eur(sum(a.due))}</p></div><div class="card"><p class="mut">Déjà reçu</p><p class="money">${eur(sum(a.paid))}</p></div></div>
+    ${a.due.length + a.paid.length ? `<h2>Mes versements</h2>${payoutRows([...a.due, ...a.paid])}` : ""}
+    <h2>Tâches validées</h2>${won.map(e => `<div class="card row"><span class="emo">${esc(e.emoji)}</span><div class="grow"><h3>${esc(e.title)}</h3><p class="mut">${esc(fmtDay(e.date))}</p></div><span class="amt">+${eur(e.amount)}</span></div>`).join("") || `<div class="card">Rien de validé pour l\u2019instant.</div>`}`;
+}
+const dot = k => `<span class="dot" style="background:${esc(k.color)}"></span>`;
+function checkView() {
+  const done = list("entries").filter(e => e.status === "done").sort((a, b) => a.date.localeCompare(b.date));
+  const recent = list("entries").filter(e => ["validated", "refused"].includes(e.status) && !e.payoutId && e.type !== "extra" && e.validatedAt).sort((a, b) => b.validatedAt - a.validatedAt).slice(0, 8);
+  const all = list("kids");
+  return (all.length ? "" : `<div class="card"><h3>Bienvenue</h3><p>Commence par charger les enfants et une première liste de tâches. Tout reste modifiable.</p><button class="pri gap" data-action="seed">Ajouter les enfants et les tâches</button></div>`) +
+    (all.length && !done.length ? `<div class="card">Rien à valider.</div>` : "") +
+    all.map(k => {
+      const l = done.filter(e => e.kidId === k.id); if (!l.length) return "";
+      return `<div class="row" style="margin:18px 0 10px"><h2 class="grow" style="margin:0">${dot(k)}${esc(k.name)}</h2><button class="pri" data-action="okAll" data-id="${k.id}">Tout valider (${eur(sum(l))})</button></div>` +
+        l.map(e => `<div class="card"><div class="row"><span class="emo">${esc(e.emoji)}</span><div class="grow"><h3>${esc(e.title)}</h3><p class="mut">${esc(fmtDay(e.date))}${e.slot === "bonus" ? ", bonus" : ""}</p></div><span class="amt">${eur(e.amount)}</span></div>
+        <div class="acts" style="margin-top:12px"><button class="pri" data-action="ok" data-id="${e.id}">Valider</button><button data-action="redo" data-id="${e.id}">À refaire</button><button class="dang" data-action="refuse" data-id="${e.id}">Refuser</button></div></div>`).join("");
+    }).join("") +
+    (recent.length ? `<h2>Décisions récentes</h2>${recent.map(e => `<div class="card row"><span class="emo">${esc(e.emoji)}</span><div class="grow"><h3>${esc(e.title)}</h3><p class="mut">${esc((DB.kids[e.kidId] || {}).name)}, ${STATUS[e.status].toLowerCase()}, ${eur(e.amount)}</p></div><button data-action="undo" data-id="${e.id}">Annuler</button></div>`).join("")}` : "");
+}
+function weekView() {
+  const t = today(), start = addDays(t, -((parse(t).getDay() + 6) % 7)), days = [...Array(7)].map((_, i) => addDays(start, i)), w = weekendOf(t);
+  return `<h2 style="margin-top:4px">Tâches quotidiennes</h2><div class="card tbl"><table><tr><th>Faites / prévues</th>${days.map(d => `<th>${"DLMMJVS"[parse(d).getDay()]}</th>`).join("")}</tr>
+    ${kids().map(k => `<tr><th>${dot(k)}${esc(k.name)}</th>${days.map(d => { const l = dayList(k.id, d), n = l.filter(e => ["done", "validated"].includes(e.status)).length; return `<td>${d > t ? "·" : n + "/" + l.length}</td>`; }).join("")}</tr>`).join("")}</table></div>
+    <h2>Week-end du ${esc(parse(w).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }))}</h2>
+    ${kids().map(k => `<div class="card"><h3>${dot(k)}${esc(k.name)}</h3>${["main", "bonus"].map(s => { const e = DB.entries[wkId(w, k.id, s)]; return `<div class="row gap"><span class="emo">${e ? esc(e.emoji) : "🎡"}</span><div class="grow">${e ? esc(e.title) : s === "main" ? "Pas encore tirée" : "Bonus non tiré"}<p class="mut">${e ? STATUS[e.status] + ", " + eur(e.amount) : ""}</p></div>${e && e.status === "todo" ? `<button data-action="unspin" data-id="${wkId(w, k.id, s)}">Annuler le tirage</button>` : ""}</div>`; }).join("")}</div>`).join("")}`;
+}
+function moneyView() {
+  const m = today().slice(0, 7);
+  return kids().map((k, i) => {
+    const a = accounts(k.id), old = a.won.filter(e => e.month < m), cur = a.won.filter(e => e.month >= m);
+    return `<h2 ${i ? "" : 'style="margin-top:4px"'}>${dot(k)}${esc(k.name)}</h2><div class="three"><div class="card"><p class="mut">À valider</p><p class="money">${eur(a.wait)}</p></div><div class="card"><p class="mut">Gagné, bloqué</p><p class="money">${eur(sum(a.won))}</p></div><div class="card"><p class="mut">À verser</p><p class="money">${eur(sum(a.due))}</p></div></div>
+      <div class="acts" style="margin:0 0 12px">${old.length ? `<button class="pri" data-action="release" data-id="${k.id}" data-all="">Débloquer les mois terminés (${eur(sum(old))})</button>` : ""}${cur.length ? `<button class="${old.length ? "" : "pri"}" data-action="release" data-id="${k.id}" data-all="1">Débloquer tout maintenant (${eur(sum(a.won))})</button>` : ""}<button data-action="extra" data-id="${k.id}">Ajouter un bonus</button></div>
+      ${payoutRows([...a.due], true)}${a.paid.length ? `<details><summary class="mut">Versements passés (${eur(sum(a.paid))})</summary>${payoutRows(a.paid)}</details>` : ""}`;
+  }).join("") || `<div class="card">Ajoute d\u2019abord les enfants dans Réglages.</div>`;
+}
+function setView() {
+  const b = budget();
+  const tl = ty => list("tasks").filter(t => t.type === ty).sort((a, z) => z.active - a.active || a.order - z.order).map(t => `<button class="card row" style="width:100%;text-align:left;${t.active ? "" : "opacity:.6"}" data-action="editTask" data-id="${t.id}"><span class="emo">${esc(t.emoji)}</span><span class="grow">${esc(t.title)}<br><span class="mut">${t.active ? "" : "Désactivée. "}${t.kidIds.length ? t.kidIds.map(i => esc((DB.kids[i] || {}).name)).join(", ") : "Tous"}${ty === "daily" ? (t.mode === "each" ? ", chacun la sienne" : ", à tour de rôle") : ""}</span></span><span class="amt">${eur(t.amount)}</span></button>`).join("");
+  return `<div class="sum"><p>Budget maximum estimé par mois</p><p class="money">${eur(b.day + b.we)}</p><p>${eur(b.day)} au quotidien, ${eur(b.we)} le week-end</p></div>
+    <h2>Enfants</h2>${kids().map(k => `<div class="card row wrap"><span class="emo">${esc(k.emoji)}</span><div class="grow" style="flex-basis:200px"><h3>${esc(k.name)}</h3>${LOCAL ? "" : `<p class="mut">${k.login ? "Se connecte avec : " + esc(k.login) : "Pas encore de code"}</p>`}</div>${LOCAL ? "" : `<button class="${k.login ? "" : "gold"}" data-action="code" data-id="${k.id}">${k.login ? "Nouveau code" : "Créer son code"}</button>`}<button data-action="editKid" data-id="${k.id}">Modifier</button></div>`).join("")}<button data-action="editKid" data-id="">+ Ajouter un enfant</button>
+    <h2>Tâches quotidiennes</h2>${tl("daily")}<button data-action="editTask" data-id="" data-type="daily">+ Tâche quotidienne</button>
+    <h2>Tâches du week-end</h2>${tl("weekend")}<button data-action="editTask" data-id="" data-type="weekend">+ Tâche du week-end</button>
+    <h2>Sauvegarde</h2><div class="acts" style="margin:0"><button data-action="backup">Télécharger une copie</button><button data-action="restore">Restaurer une copie</button></div>`;
+}
+
+/* ---------- Fenêtres ---------- */
+function modal(h) { const d = $("#dlg"); d.innerHTML = h; if (!d.open) d.showModal(); }
+const close = () => $("#dlg").close();
+const CANCEL = `<button type="button" data-action="close">Annuler</button>`;
+let confirmFn = null;
+function ask(title, text, label, fn) { confirmFn = fn; modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="acts"><button class="pri" data-action="yes">${esc(label)}</button>${CANCEL}</div>`); }
+
+/* ---------- Actions ---------- */
+async function draw(slot, joker) {
+  const k = ME.kidId, w = weekendOf(today()), id = wkId(w, k, slot), skip = [];
+  if (!isWeekend(today())) return;
+  for (;;) {
+    const p = pool(k, slot, joker, skip); if (!p.length) throw new Error("Aucune tâche disponible");
+    const t = p[Math.floor(Math.random() * p.length)], claim = "claims/" + w + "_" + t.id, jk = "jokers/" + w.slice(0, 7) + "_" + k;
+    // Le résultat est enregistré avant l'animation : recharger ne change rien.
+    spin = { p, t };
+    try {
+      await tx([claim, "entries/" + id, jk], ([c, e, j]) => {
+        if (c) throw new Error("TAKEN");
+        const f = { taskId: t.id, title: t.title, emoji: t.emoji, amount: t.amount }, set = ["set", claim, { kidId: k, date: w, taskId: t.id, slot }];
+        if (joker) {
+          if (!e || e.status !== "todo" || j) throw new Error("Joker déjà utilisé ce mois-ci");
+          return [["upd", "entries/" + id, f], ["del", "claims/" + w + "_" + e.taskId], set, ["set", jk, { kidId: k, month: w.slice(0, 7) }]];
+        }
+        if (e) throw new Error("Tâche déjà tirée");
+        return [["set", "entries/" + id, { ...f, kidId: k, type: "weekend", slot, date: w, month: w.slice(0, 7), status: "todo", settled: false, note: "", payoutId: null, createdAt: Date.now(), doneAt: null }], set];
+      });
+    } catch (x) { spin = null; if (x.message === "TAKEN") { skip.push(t.id); continue; } throw x; }
+    break;
+  }
+  const { p, t } = spin, i = p.indexOf(t), n = p.length;
+  $("main").innerHTML = `<h2 class="center">La roue tourne…</h2><div class="wheel">${wheelSvg(p)}<button class="hub" disabled>🪙</button></div>`;
+  const s = $(".wheel svg"); s.getBoundingClientRect();
+  s.style.transform = `rotate(${360 * 6 - (i + .5) * 360 / n}deg)`;
+  await new Promise(r => setTimeout(r, matchMedia("(prefers-reduced-motion:reduce)").matches ? 100 : 4400));
+  spin = null; render();
+  modal(`<div class="center"><p style="font-size:64px;line-height:1.2">${esc(t.emoji)}</p><h2>${esc(t.title)}</h2><p class="money" style="font-size:36px">${eur(t.amount)}</p><div class="acts"><button class="pri" data-action="close">C\u2019est parti</button></div></div>`);
+}
+const decide = (ids, d, from = ["done"]) => tx(ids.map(i => "entries/" + i), l => l.flatMap((e, i) => e && from.includes(e.status) && !e.payoutId ? [["upd", "entries/" + ids[i], d]] : []));
+const DAYS = [[1, "Lun"], [2, "Mar"], [3, "Mer"], [4, "Jeu"], [5, "Ven"], [6, "Sam"], [0, "Dim"]];
+const ACTIONS = {
+  tab: d => { tab = d.id; render(); scrollTo(0, 0); },
+  close,
+  yes: async () => { const f = confirmFn; close(); await f(); },
+  as: d => { ME = d.id ? { role: "kid", kidId: d.id } : { role: "parent" }; tab = ""; render(); },
+  logout: async () => { denied = false; tab = ""; if (LOCAL) { ME = null; render(); } else await auth.signOut(); },
+  tickNew: async d => {
+    const t = DB.tasks[d.id], k = ME.kidId, day = today(), p = "entries/" + dailyId(day, d.id, k);
+    await tx([p], ([e]) => e ? [] : [["set", p, { kidId: k, taskId: d.id, type: "daily", slot: "", date: day, month: day.slice(0, 7), title: t.title, emoji: t.emoji, amount: t.amount, status: "done", settled: false, note: "", payoutId: null, createdAt: Date.now(), doneAt: Date.now() }]]);
+    toast("Coché, en attente de validation");
+  },
+  tick: async d => {
+    const p = "entries/" + d.id;
+    await tx([p], ([e]) => {
+      if (!e) return [];
+      if (["todo", "redo"].includes(e.status)) return [["upd", p, { status: "done", doneAt: Date.now() }]];
+      if (e.status === "done") return e.type === "daily" ? [["del", p]] : [["upd", p, { status: "todo", doneAt: null }]];
+      return [];
+    });
+    toast("✅ Sauvegardé");
+  },
+  spin: d => draw(d.id, false),
+  joker: d => ask("Utiliser ton joker ?", "Tu n\u2019en as qu\u2019un par mois et le nouveau tirage remplace ta tâche.", "Relancer la roue", () => draw(d.id, true)),
+  ok: async d => { await decide([d.id], { status: "validated", validatedAt: Date.now(), note: "" }); toast("Validé"); },
+  okAll: async d => { await decide(list("entries").filter(e => e.kidId === d.id && e.status === "done").map(e => e.id).slice(0, 400), { status: "validated", validatedAt: Date.now(), note: "" }); toast("Tout est validé"); },
+  redo: d => modal(`<h2>À refaire</h2><form data-form="redo" data-id="${esc(d.id)}"><label>Petit mot (facultatif)<input name="note" maxlength="120" placeholder="Il reste des miettes sous la table"></label><div class="acts"><button class="pri">Renvoyer</button>${CANCEL}</div></form>`),
+  refuse: d => ask("Refuser cette tâche ?", "Elle ne rapportera rien et ne pourra pas être recochée.", "Refuser", () => decide([d.id], { status: "refused", settled: true, validatedAt: Date.now() })),
+  undo: async d => { await decide([d.id], { status: "done", settled: false, validatedAt: null }, ["validated", "refused"]); toast("Remis à valider"); },
+  unspin: d => { const e = DB.entries[d.id]; ask("Annuler ce tirage ?", "L\u2019enfant pourra relancer la roue.", "Annuler le tirage", () => write([["del", "entries/" + d.id], ["del", "claims/" + e.date + "_" + e.taskId]])); },
+  release: d => {
+    const m = today().slice(0, 7), l = accounts(d.id).won.filter(e => d.all || e.month < m).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 400);
+    ask("Débloquer " + eur(sum(l)) + " ?", (d.all ? "Le mois en cours est inclus. " : "") + "Cette somme passera en « à recevoir » pour " + DB.kids[d.id].name + ".", "Débloquer", async () => {
+      const pid = uid();
+      await tx(l.map(e => "entries/" + e.id), es => {
+        const ok = l.filter((e, i) => es[i] && es[i].status === "validated" && !es[i].payoutId); if (!ok.length) return [];
+        return [["set", "payouts/" + pid, { kidId: d.id, month: ok[ok.length - 1].month, amount: sum(ok), status: "released", createdAt: Date.now(), paidAt: null }], ...ok.map(e => ["upd", "entries/" + e.id, { payoutId: pid, settled: true }])];
+      });
+      toast("Argent débloqué");
+    });
+  },
+  paid: d => ask("Argent donné ?", eur(DB.payouts[d.id].amount) + " pour " + DB.kids[DB.payouts[d.id].kidId].name + ".", "Oui, versé", () => write([["upd", "payouts/" + d.id, { status: "paid", paidAt: Date.now() }]])),
+  extra: d => modal(`<h2>Bonus pour ${esc(DB.kids[d.id].name)}</h2><form data-form="extra" data-id="${d.id}"><label>Raison<input name="title" required maxlength="60"></label><label>Montant (€)<input name="amount" required inputmode="decimal" placeholder="2,00"></label><div class="acts"><button class="pri">Ajouter</button>${CANCEL}</div></form>`),
+  editKid: d => {
+    const k = DB.kids[d.id] || { name: "", emoji: "🙂", color: COLORS[list("kids").length % COLORS.length] };
+    modal(`<h2>${d.id ? "Modifier" : "Ajouter un enfant"}</h2><form data-form="kid" data-id="${d.id}"><label>Prénom ou surnom<input name="name" required maxlength="20" value="${esc(k.name)}"></label><label>Emoji<input name="emoji" required maxlength="8" value="${esc(k.emoji)}"></label><label>Couleur<select name="color">${COLORS.map((c, i) => `<option value="${c}" ${c === k.color ? "selected" : ""}>${["Bleu", "Framboise", "Orange", "Violet", "Turquoise"][i]}</option>`).join("")}</select></label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}${d.id ? `<button type="button" class="dang" data-action="dropKid" data-id="${d.id}">Retirer</button>` : ""}</div></form>`);
+  },
+  dropKid: d => ask("Retirer " + DB.kids[d.id].name + " ?", "Son accès est coupé et l\u2019enfant disparaît des listes. Son historique est conservé. Solde d\u2019abord sa cagnotte.", "Retirer", () => { const k = DB.kids[d.id]; return write([["upd", "kids/" + d.id, { active: false, login: "", uid: "" }], ...(k.uid ? [["del", "members/" + k.uid]] : []), ...(k.login ? [["del", "logins/" + k.login]] : [])]); }),
+  code: d => modal(`<h2>Code de ${esc(DB.kids[d.id].name)}</h2><form data-form="code" data-id="${d.id}"><p>L\u2019enfant entrera avec son prénom et ce code.${DB.kids[d.id].login ? " L\u2019ancien code ne marchera plus." : ""}</p><label>Code (6 caractères minimum)<input name="pw" required minlength="6" autocomplete="off"></label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}</div></form>`),
+  editTask: d => {
+    const t = DB.tasks[d.id] || { type: d.type, title: "", emoji: "🧹", amount: d.type === "daily" ? 30 : 300, kidIds: [], days: [0, 1, 2, 3, 4, 5, 6], mode: "rotate", active: true }, day = t.type === "daily";
+    modal(`<h2>${day ? "Tâche quotidienne" : "Tâche du week-end"}</h2><form data-form="task" data-id="${d.id}" data-type="${t.type}"><label>Nom<input name="title" required maxlength="50" value="${esc(t.title)}"></label><label>Emoji<input name="emoji" required maxlength="8" value="${esc(t.emoji)}"></label><label>Montant (€)<input name="amount" required inputmode="decimal" value="${(t.amount / 100).toFixed(2).replace(".", ",")}"></label>
+      ${day ? `<label>Répartition<select name="mode"><option value="rotate">À tour de rôle, un enfant par jour</option><option value="each" ${t.mode === "each" ? "selected" : ""}>Chacun la sienne, tous les jours</option></select></label><label>Jours</label>${DAYS.map(([v, n]) => `<label class="chk"><input type="checkbox" name="days" value="${v}" ${t.days.includes(v) ? "checked" : ""}>${n}</label>`).join("")}` : ""}
+      <label>Pour qui</label>${kids().map(k => `<label class="chk"><input type="checkbox" name="kidIds" value="${k.id}" ${okFor(t, k.id) ? "checked" : ""}>${esc(k.name)}</label>`).join("")}
+      <label class="chk" style="display:flex"><input type="checkbox" name="active" ${t.active ? "checked" : ""}>Tâche active</label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}</div></form>`);
+  },
+  seed: () => modal(`<h2>Les enfants</h2><form data-form="seed"><label>Prénoms ou surnoms, séparés par des virgules<input name="names" required maxlength="120" autocomplete="off"></label><div class="acts"><button class="pri">Commencer</button>${CANCEL}</div></form>`),
+  backup: async () => {
+    const o = {};
+    if (LOCAL) Object.assign(o, DB); else for (const c of COLS) { o[c] = {}; (await fs.collection(c).get()).forEach(d => o[c][d.id] = d.data()); }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(o)], { type: "application/json" })); a.download = "grind-" + today() + ".json"; a.click();
+  },
+  restore: () => {
+    const i = document.createElement("input"); i.type = "file"; i.accept = ".json";
+    i.onchange = async () => {
+      let o; try { o = JSON.parse(await i.files[0].text()); } catch (e) { o = null; }
+      if (!o || !o.kids || !o.tasks || !o.entries) return toast("Ce fichier n\u2019est pas une copie de l\u2019app");
+      ask("Restaurer cette copie ?", "Les éléments du fichier remplaceront ceux de l\u2019app portant le même identifiant.", "Restaurer", async () => {
+        const ops = COLS.flatMap(c => Object.entries(o[c] || {}).map(([k, v]) => {
+          // Les accès actuels sont conservés
+          if (c === "kids") { const n = DB.kids[k] || {}; v = { ...v, login: n.login || "", uid: n.uid || "" }; }
+          return ["set", c + "/" + k, v];
+        }));
+        for (let n = 0; n < ops.length; n += 400) await write(ops.slice(n, n + 400));
+        toast("Copie restaurée");
+      });
+    };
+    i.click();
+  }
+};
+const money = v => { const c = cents(v); if (!(c > 0 && c <= 100000)) throw new Error("Montant invalide"); return c; };
+const FORMS = {
+  seed: async f => {
+    const o = [], names = [...new Set(f.get("names").split(",").map(x => x.trim().slice(0, 20)).filter(Boolean))];
+    if (!names.length) throw new Error("Écris au moins un prénom");
+    names.forEach((name, i) => o.push(["set", "kids/" + uid(), { name, emoji: ["🦊", "🦄", "😎", "🐼", "🐯"][i % 5], color: COLORS[i % COLORS.length], order: i, active: true, login: "", uid: "" }]));
+    [["🍽️", "Mettre la table", 30], ["🧽", "Débarrasser et essuyer la table", 40], ["🥣", "Vider le lave-vaisselle", 50], ["🛏️", "Ranger sa chambre et faire son lit", 30, "each"]].forEach(([emoji, title, amount, mode], i) =>
+      o.push(["set", "tasks/" + uid(), { type: "daily", emoji, title, amount, mode: mode || "rotate", days: [0, 1, 2, 3, 4, 5, 6], kidIds: [], order: i, active: true }]));
+    [["🧹", "Passer l\u2019aspirateur", 300], ["🛁", "Nettoyer la salle de bain", 500], ["👩‍🍳", "Préparer un repas", 500], ["🚗", "Laver la voiture", 500], ["🧺", "Plier et ranger le linge", 300], ["🗑️", "Sortir poubelles et recyclage", 200], ["🪟", "Faire les vitres", 400], ["🧊", "Trier et nettoyer le frigo", 300], ["🪴", "Plantes et balcon", 200]].forEach(([emoji, title, amount], i) =>
+      o.push(["set", "tasks/" + uid(), { type: "weekend", emoji, title, amount, mode: "rotate", days: [], kidIds: [], order: i, active: true }]));
+    await write(o); tab = "set"; render();
+  },
+  login: async f => {
+    let mail = f.get("who").trim();
+    if (!mail.includes("@")) {
+      const s = slug(mail), l = s && await fs.doc("logins/" + s).get();
+      if (!l || !l.exists) throw new Error("Prénom ou code incorrect"); mail = l.data().email;
+    }
+    await auth.signInWithEmailAndPassword(mail, f.get("pw"));
+  },
+  signup: async f => {
+    const mail = f.get("who").trim(), pw = f.get("pw"); let c;
+    try { c = await auth.createUserWithEmailAndPassword(mail, pw); }
+    catch (e) { if (e.code !== "auth/email-already-in-use") throw e; c = await auth.signInWithEmailAndPassword(mail, pw); }
+    await fs.doc("config/main").set({ parentUid: c.user.uid }); needSetup = false; await enter(c.user);
+  },
+  redo: (f, d) => decide([d.id], { status: "redo", note: f.get("note").trim() }),
+  extra: (f, d) => { const day = today(); return write([["set", "entries/x_" + uid(), { kidId: d.id, taskId: "", type: "extra", slot: "", date: day, month: day.slice(0, 7), title: f.get("title").trim(), emoji: "🎁", amount: money(f.get("amount")), status: "validated", settled: false, note: "", payoutId: null, createdAt: Date.now(), doneAt: null, validatedAt: Date.now() }]]); },
+  kid: (f, d) => { const v = { name: f.get("name").trim(), emoji: f.get("emoji").trim(), color: f.get("color") }; return write([d.id ? ["upd", "kids/" + d.id, v] : ["set", "kids/" + uid(), { ...v, order: list("kids").length, active: true, login: "", uid: "" }]]); },
+  code: async (f, d) => {
+    const k = DB.kids[d.id], s = k.login || slug(k.name);
+    if (!s) throw new Error("Le prénom doit contenir des lettres");
+    if (list("kids").some(x => x.id !== d.id && x.login === s)) throw new Error("Ce prénom de connexion est déjà pris");
+    // Deuxième instance Firebase : le parent reste connecté
+    const sec = firebase.apps.find(a => a.name === "sec") || firebase.initializeApp(FIREBASE_CONFIG, "sec"), email = s + "-" + uid() + "@example.com";
+    const c = await sec.auth().createUserWithEmailAndPassword(email, f.get("pw")); await sec.auth().signOut();
+    await write([["set", "members/" + c.user.uid, { kidId: d.id }], ["set", "logins/" + s, { email }], ["upd", "kids/" + d.id, { login: s, uid: c.user.uid }], ...(k.uid ? [["del", "members/" + k.uid]] : [])]);
+  },
+  task: (f, d) => {
+    const old = DB.tasks[d.id], ks = f.getAll("kidIds"), days = f.getAll("days").map(Number);
+    if (!ks.length) throw new Error("Choisis au moins un enfant");
+    if (d.type === "daily" && !days.length) throw new Error("Choisis au moins un jour");
+    return write([["set", "tasks/" + (d.id || uid()), { type: d.type, title: f.get("title").trim(), emoji: f.get("emoji").trim(), amount: money(f.get("amount")), mode: f.get("mode") || "rotate", days, kidIds: ks.length === kids().length ? [] : ks, order: old ? old.order : list("tasks").filter(t => t.type === d.type).length, active: !!f.get("active") }]]);
+  }
+};
+function errMsg(e) {
+  const c = e.code || "";
+  if (/wrong-password|user-not-found|invalid-credential|invalid-login|invalid-email/.test(c)) return "Prénom ou code incorrect";
+  if (/too-many/.test(c)) return "Trop d\u2019essais, attends quelques minutes";
+  if (/weak-password/.test(c)) return "Code trop court";
+  if (/permission-denied/.test(c)) return "Action refusée";
+  if (/network|unavailable/.test(c)) return "Pas de connexion internet";
+  if (/operation-not-allowed|configuration-not-found/.test(c)) return "Active E-mail/Mot de passe dans Firebase Authentication";
+  return c ? "Erreur : " + c : e.message;
+}
+// Actions en file d'attente ; un double appui sur le même bouton ne compte qu'une fois
+const pending = new Set(); let queue = Promise.resolve();
+function run(key, fn) {
+  if (pending.has(key)) return; pending.add(key);
+  queue = queue.then(fn).catch(e => { console.warn(e); toast(errMsg(e)); render(); }).finally(() => pending.delete(key));
+}
+async function enter(user) {
+  const n = ++enterN; unsub(); ME = null; denied = false;
+  const c = await fs.doc("config/main").get(); if (n !== enterN) return; needSetup = !c.exists;
+  if (user && c.exists) {
+    if (c.data().parentUid === user.uid) ME = { role: "parent" };
+    else { const m = await fs.doc("members/" + user.uid).get(); if (n !== enterN) return; if (m.exists) ME = { role: "kid", kidId: m.data().kidId }; else denied = true; }
+    if (ME) subscribe();
+  }
+  render();
+}
+document.addEventListener("DOMContentLoaded", () => {
+  document.addEventListener("click", e => { const b = e.target.closest("[data-action]"); if (b && !b.disabled) run(JSON.stringify(b.dataset), () => ACTIONS[b.dataset.action]({ id: "", ...b.dataset })); });
+  document.addEventListener("submit", e => {
+    e.preventDefault(); const f = e.target, n = f.dataset.form, d = { id: "", ...f.dataset };
+    run("form", async () => { await FORMS[n](new FormData(f), d); if ($("#dlg").open) { close(); toast("✅ Sauvegardé"); } });
+  });
+  if (LOCAL) { DB = { ...blank(), ...(localLoad() || {}) }; render(); }
+  else {
+    firebase.initializeApp(FIREBASE_CONFIG); fs = firebase.firestore(); auth = firebase.auth();
+    $("#app").innerHTML = `<main class="login">Chargement…</main>`;
+    auth.onAuthStateChanged(u => enter(u).catch(e => { $("#app").innerHTML = `<main class="login"><h1 class="money">Grind the Money</h1><p>${esc(errMsg(e))}</p></main>`; }));
+  }
+  // Passage à minuit ou retour sur l'app : on recalcule la journée
+  let last = today();
+  const fresh = () => { if (today() !== last) { last = today(); if (!LOCAL && ME) { unsub(); subscribe(); } render(); } };
+  setInterval(fresh, 60000); document.addEventListener("visibilitychange", fresh);
+});
+</script>
+</body>
+</html>
