@@ -38,9 +38,9 @@ button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visib
 .wheel svg{width:100%;height:100%;display:block;transition:transform 4.2s cubic-bezier(.12,.7,.1,1)}
 .wheel:before{content:"";position:absolute;z-index:2;top:-10px;left:50%;margin-left:-15px;border:15px solid transparent;border-top:28px solid var(--ink)}
 .wheel .hub{position:absolute;inset:36%;border-radius:50%;background:var(--gold);border:5px solid var(--ink);font:400 20px var(--disp);padding:0}
-.center{text-align:center}
+.center{text-align:center}.step{width:46px;padding:0;font-size:24px}.price{min-width:74px;text-align:center;font-size:21px}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));z-index:5}
-nav>div{display:flex;gap:4px}nav button{flex:1;background:none;font-size:13px;padding:4px 2px;line-height:1.25;color:var(--mut);position:relative}
+nav>div{display:flex;gap:4px}nav button{flex:1;min-width:0;background:none;font-size:13px;padding:4px 2px;line-height:1.25;color:var(--mut);position:relative}
 nav button b{display:block;font-size:21px}nav button.on{color:var(--ink);background:#DCE8E1}
 .bdg{position:absolute;top:0;left:calc(50% + 8px);background:var(--red);color:#fff;border-radius:10px;font-size:12px;padding:0 6px;min-width:19px}
 label{display:block;font-weight:800;margin-top:14px}input:not([type=checkbox]),select{width:100%;padding:11px;border:1.5px solid #8FA598;border-radius:10px;background:#fff;color:var(--ink);margin-top:4px;min-height:46px}
@@ -194,10 +194,10 @@ function render() {
   const parent = ME.role === "parent", kid = !parent && DB.kids[ME.kidId];
   if (kid) document.documentElement.style.setProperty("--kid", kid.color);
   const tabs = parent
-    ? [["check", "✅", "À valider", list("entries").filter(e => e.status === "done").length], ["week", "📅", "Semaine"], ["money", "🪙", "Comptes", kids().filter(k => accounts(k.id).won.some(e => e.month < today().slice(0, 7))).length], ["set", "⚙️", "Réglages"]]
+    ? [["check", "✅", "À valider", list("entries").filter(e => e.status === "done").length], ["week", "📅", "Semaine"], ["money", "🪙", "Comptes", kids().filter(k => accounts(k.id).won.some(e => e.month < today().slice(0, 7))).length], ["tasks", "🧹", "Tâches"], ["set", "⚙️", "Réglages"]]
     : [["day", "✅", "Aujourd\u2019hui"], ["wheel", "🎡", "Roulette"], ["bank", "🪙", "Cagnotte"]];
   if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
-  const view = loading || (!parent && !kid) ? "<p>Chargement…</p>" : { check: checkView, week: weekView, money: moneyView, set: setView, day: dayView, wheel: wheelView, bank: bankView }[tab]();
+  const view = loading || (!parent && !kid) ? "<p>Chargement…</p>" : { check: checkView, week: weekView, money: moneyView, tasks: tasksView, set: setView, day: dayView, wheel: wheelView, bank: bankView }[tab]();
   a.innerHTML = (LOCAL ? `<div class="local">Mode essai : données sur cet appareil seulement</div>` : "") +
     `<header class="top"><div><h1>${kid ? esc(kid.emoji + " " + kid.name) : "Grind the Money"}</h1><button data-action="logout">${LOCAL ? "Changer" : "Quitter"}</button></div></header>
     <main>${view}</main><nav><div>${tabs.map(t => `<button data-action="tab" data-id="${t[0]}" class="${t[0] === tab ? "on" : ""}" ${t[0] === tab ? 'aria-current="page"' : ""}><b>${t[1]}</b>${t[2]}${t[3] ? `<span class="bdg">${t[3]}</span>` : ""}</button>`).join("")}</div></nav>`;
@@ -297,13 +297,16 @@ function moneyView() {
       ${payoutRows([...a.due], true)}${a.paid.length ? `<details><summary class="mut">Versements passés (${eur(sum(a.paid))})</summary>${payoutRows(a.paid)}</details>` : ""}`;
   }).join("") || `<div class="card">Ajoute d\u2019abord les enfants dans Réglages.</div>`;
 }
-function setView() {
+function tasksView() {
   const b = budget();
-  const tl = ty => list("tasks").filter(t => t.type === ty).sort((a, z) => z.active - a.active || a.order - z.order).map(t => `<button class="card row" style="width:100%;text-align:left;${t.active ? "" : "opacity:.6"}" data-action="editTask" data-id="${t.id}"><span class="emo">${esc(t.emoji)}</span><span class="grow">${esc(t.title)}<br><span class="mut">${t.active ? "" : "Désactivée. "}${t.kidIds.length ? t.kidIds.map(i => esc((DB.kids[i] || {}).name)).join(", ") : "Tous"}${ty === "daily" ? (t.mode === "each" ? ", chacun la sienne" : ", à tour de rôle") : ""}</span></span><span class="amt">${eur(t.amount)}</span></button>`).join("");
+  const tl = ty => list("tasks").filter(t => t.type === ty).sort((a, z) => z.active - a.active || a.order - z.order).map(t => `<div class="card" ${t.active ? "" : 'style="opacity:.65"'}><div class="row"><span class="emo">${esc(t.emoji)}</span><div class="grow"><h3>${esc(t.title)}</h3><p class="mut">${t.active ? "" : "Désactivée. "}${t.kidIds.length ? t.kidIds.map(i => esc((DB.kids[i] || {}).name)).join(", ") : "Tous"}${ty === "daily" ? (t.mode === "each" ? ", chacun la sienne" : ", à tour de rôle") : ""}</p></div></div>
+    <div class="row gap"><button class="step" data-action="price" data-id="${t.id}" data-by="-1" aria-label="Baisser le tarif : ${esc(t.title)}">−</button><span class="money price">${eur(t.amount)}</span><button class="step" data-action="price" data-id="${t.id}" data-by="1" aria-label="Augmenter le tarif : ${esc(t.title)}">+</button><span class="grow"></span><button data-action="editTask" data-id="${t.id}">Modifier</button></div></div>`).join("");
   return `<div class="sum"><p>Budget maximum estimé par mois</p><p class="money">${eur(b.day + b.we)}</p><p>${eur(b.day)} au quotidien, ${eur(b.we)} le week-end</p></div>
-    <h2>Enfants</h2>${kids().map(k => `<div class="card row wrap"><span class="emo">${esc(k.emoji)}</span><div class="grow" style="flex-basis:200px"><h3>${esc(k.name)}</h3>${LOCAL ? "" : `<p class="mut">${k.login ? "Se connecte avec : " + esc(k.login) : "Pas encore de code"}</p>`}</div>${LOCAL ? "" : `<button class="${k.login ? "" : "gold"}" data-action="code" data-id="${k.id}">${k.login ? "Nouveau code" : "Créer son code"}</button>`}<button data-action="editKid" data-id="${k.id}">Modifier</button></div>`).join("")}<button data-action="editKid" data-id="">+ Ajouter un enfant</button>
-    <h2>Tâches quotidiennes</h2>${tl("daily")}<button data-action="editTask" data-id="" data-type="daily">+ Tâche quotidienne</button>
-    <h2>Tâches du week-end</h2>${tl("weekend")}<button data-action="editTask" data-id="" data-type="weekend">+ Tâche du week-end</button>
+    <h2>Tâches quotidiennes</h2>${tl("daily")}<button class="pri" data-action="editTask" data-id="" data-type="daily">+ Ajouter une tâche quotidienne</button>
+    <h2>Tâches du week-end</h2>${tl("weekend")}<button class="pri" data-action="editTask" data-id="" data-type="weekend">+ Ajouter une tâche du week-end</button>`;
+}
+function setView() {
+  return `<h2 style="margin-top:4px">Enfants</h2>${kids().map(k => `<div class="card row wrap"><span class="emo">${esc(k.emoji)}</span><div class="grow" style="flex-basis:200px"><h3>${esc(k.name)}</h3>${LOCAL ? "" : `<p class="mut">${k.login ? "Se connecte avec : " + esc(k.login) : "Pas encore de code"}</p>`}</div>${LOCAL ? "" : `<button class="${k.login ? "" : "gold"}" data-action="code" data-id="${k.id}">${k.login ? "Nouveau code" : "Créer son code"}</button>`}<button data-action="editKid" data-id="${k.id}">Modifier</button></div>`).join("")}<button data-action="editKid" data-id="">+ Ajouter un enfant</button>
     <h2>Sauvegarde</h2><div class="acts" style="margin:0"><button data-action="backup">Télécharger une copie</button><button data-action="restore">Restaurer une copie</button></div>`;
 }
 
@@ -402,6 +405,13 @@ const ACTIONS = {
       <label>Pour qui</label>${kids().map(k => `<label class="chk"><input type="checkbox" name="kidIds" value="${k.id}" ${okFor(t, k.id) ? "checked" : ""}>${esc(k.name)}</label>`).join("")}
       <label class="chk" style="display:flex"><input type="checkbox" name="active" ${t.active ? "checked" : ""}>Tâche active</label><div class="acts"><button class="pri">Enregistrer</button>${CANCEL}</div></form>`);
   },
+  // 5 centimes par appui au quotidien, 50 centimes le week-end
+  price: d => tx(["tasks/" + d.id], ([t]) => {
+    if (!t) return [];
+    const st = t.type === "daily" ? 5 : 50, up = d.by > 0;
+    const n = Math.min(100000, Math.max(st, up ? (Math.floor(t.amount / st) + 1) * st : (Math.ceil(t.amount / st) - 1) * st));
+    return n === t.amount ? [] : [["upd", "tasks/" + d.id, { amount: n }]];
+  }),
   seed: () => modal(`<h2>Les enfants</h2><form data-form="seed"><label>Prénoms ou surnoms, séparés par des virgules<input name="names" required maxlength="120" autocomplete="off"></label><div class="acts"><button class="pri">Commencer</button>${CANCEL}</div></form>`),
   backup: async () => {
     const o = {};
@@ -498,7 +508,7 @@ async function enter(user) {
   render();
 }
 document.addEventListener("DOMContentLoaded", () => {
-  document.addEventListener("click", e => { const b = e.target.closest("[data-action]"); if (b && !b.disabled) run(JSON.stringify(b.dataset), () => ACTIONS[b.dataset.action]({ id: "", ...b.dataset })); });
+  document.addEventListener("click", e => { const b = e.target.closest("[data-action]"); if (b && !b.disabled) run(b.dataset.action === "price" ? uid() : JSON.stringify(b.dataset), () => ACTIONS[b.dataset.action]({ id: "", ...b.dataset })); });
   document.addEventListener("submit", e => {
     e.preventDefault(); const f = e.target, n = f.dataset.form, d = { id: "", ...f.dataset };
     run("form", async () => { await FORMS[n](new FormData(f), d); if ($("#dlg").open) { close(); toast("✅ Sauvegardé"); } });
