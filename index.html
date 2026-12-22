@@ -153,13 +153,15 @@ const actor = () => ME.kidId || (adult() || {}).id;
 const resetTurns = () => list("tasks").filter(t => t.type === "daily" && t.penalty > 0).map(t => ["upd", "tasks/" + t.id, { since: today() }]);
 const posOf = t => t.pos == null ? t.order : t.pos; // ordre d'affichage ; "order" reste réservé au tour de rôle
 const tasks = t => list("tasks").filter(x => x.type === t && x.active).sort((a, b) => posOf(a) - posOf(b));
-const BUCKETS = [["daily", "☀️", "Quotidien", "Tous les jours, ou plusieurs jours par semaine"], ["weekly", "📅", "1 fois par semaine", "Le jour choisi"], ["twice", "🌗", "2 fois par mois", "Le jour choisi, 1re et 3e semaines"], ["month", "🗓️", "1 fois par mois", "Le jour choisi, première semaine"], ["wheel", "🎡", "Roulette du week-end", "Tirées au sort le samedi"]];
-const bucketOf = t => t.type === "weekend" ? "wheel" : t.freq === "month" ? "month" : t.freq === "twice" || t.freq === "2weeks" ? "twice" : t.days.length === 1 ? "weekly" : "daily";
+const BUCKETS = [["daily", "☀️", "Quotidien", "Tous les jours, ou plusieurs jours par semaine"], ["weekly", "📅", "1 fois par semaine", "Le jour choisi"], ["twice", "🌗", "2 fois par mois", "Un jour choisi, ou 🎡 à la roulette du week-end"], ["month", "🗓️", "1 fois par mois", "Un jour choisi, ou 🎡 à la roulette du week-end"], ["wheel", "🎡", "Roulette de chaque week-end", "Tirées au sort le samedi"]];
+const bucketOf = t => t.freq === "month" ? "month" : t.freq === "twice" || t.freq === "2weeks" ? "twice" : t.type === "weekend" ? "wheel" : t.days.length === 1 ? "weekly" : "daily";
 const inBucket = b => list("tasks").filter(t => t.type !== "fault" && bucketOf(t) === b).sort((a, z) => z.active - a.active || posOf(a) - posOf(z));
 // Champs à changer quand une tâche arrive dans une case
 function bucketFields(b, t) {
   if (t.type && bucketOf(t) === b) return {};
   if (b === "wheel") return { type: "weekend", freq: "week", phase: 0, days: [] };
+  // Une tâche de la roulette y reste quand seule sa fréquence change
+  if (t.type === "weekend" && ["twice", "month"].includes(b)) return { freq: b, phase: 0 };
   return { type: "daily", phase: 0, freq: { twice: "twice", month: "month" }[b] || "week", days: b === "daily" ? [0, 1, 2, 3, 4, 5, 6] : t.days.length === 1 ? t.days : [3] };
 }
 const okFor = (t, k) => !t.kidIds.length || t.kidIds.includes(k);
@@ -373,8 +375,8 @@ function moneyView() {
 }
 function tasksView() {
   const b = budget();
-  const card = (t, b) => `<div class="card" data-task="${t.id}" ${t.active ? "" : 'style="opacity:.65"'}><div class="row"><span class="grip" data-grip="${t.id}" title="Glisser pour déplacer">⠿</span><span class="emo">${esc(t.emoji)}</span><div class="grow"><h3>${esc(t.title)}</h3><p class="mut">${t.active ? "" : "Désactivée. "}${t.kidIds.length ? t.kidIds.map(i => esc((DB.kids[i] || {}).name)).join(", ") : "Tous"}${b !== "wheel" ? (t.mode === "each" ? ", chacun la sienne" : ", à tour de rôle") : ""}<br>${freqText(t)}</p>${t.penalty ? `<p class="note">${eur(-t.penalty)} si pas faite</p>` : ""}</div></div>
-    ${["weekly", "twice", "month"].includes(b) ? `<div class="days" role="group" aria-label="Jour">${DAYS.map(([v, n]) => `<button data-action="setDay" data-id="${t.id}" data-day="${v}" aria-pressed="${t.days.includes(v)}">${n}</button>`).join("")}</div>` : ""}
+  const card = (t, b) => `<div class="card" data-task="${t.id}" ${t.active ? "" : 'style="opacity:.65"'}><div class="row"><span class="grip" data-grip="${t.id}" title="Glisser pour déplacer">⠿</span><span class="emo">${esc(t.emoji)}</span><div class="grow"><h3>${esc(t.title)}</h3><p class="mut">${t.active ? "" : "Désactivée. "}${t.kidIds.length ? t.kidIds.map(i => esc((DB.kids[i] || {}).name)).join(", ") : "Tous"}${t.type !== "weekend" ? (t.mode === "each" ? ", chacun la sienne" : ", à tour de rôle") : ""}<br>${freqText(t)}</p>${t.penalty ? `<p class="note">${eur(-t.penalty)} si pas faite</p>` : ""}</div></div>
+    ${["weekly", "twice", "month"].includes(b) ? `<div class="days" role="group" aria-label="Jour">${DAYS.map(([v, n]) => `<button data-action="setDay" data-id="${t.id}" data-day="${v}" aria-pressed="${t.type === "daily" && t.days.includes(v)}">${n}</button>`).join("")}${b === "weekly" ? "" : `<button data-action="setDay" data-id="${t.id}" data-day="wheel" aria-label="Roulette du week-end" aria-pressed="${t.type === "weekend"}">🎡</button>`}</div>` : ""}
     <div class="row gap"><button class="step" data-action="price" data-id="${t.id}" data-by="-1" aria-label="Baisser le tarif : ${esc(t.title)}">−</button><span class="money price">${eur(t.amount)}</span><button class="step" data-action="price" data-id="${t.id}" data-by="1" aria-label="Augmenter le tarif : ${esc(t.title)}">+</button><span class="grow"></span><button data-action="editTask" data-id="${t.id}">Modifier</button></div></div>`;
   return `<div class="sum"><p>Budget maximum estimé par mois</p><p class="money">${eur(b.day + b.we)}</p><p>${eur(b.day)} au quotidien, ${eur(b.we)} le week-end</p></div>
     <p class="mut">Glisse une tâche par sa poignée ⠿ pour changer sa fréquence ou son ordre.</p>
@@ -502,7 +504,7 @@ const ACTIONS = {
     const n = Math.min(100000, Math.max(t.type === "fault" ? st : 0, up ? (Math.floor(t.amount / st) + 1) * st : (Math.ceil(t.amount / st) - 1) * st));
     return n === t.amount ? [] : [["upd", "tasks/" + d.id, { amount: n }]];
   }),
-  setDay: d => write([["upd", "tasks/" + d.id, { days: [+d.day], since: today() }]]),
+  setDay: d => write([["upd", "tasks/" + d.id, { ...(d.day === "wheel" ? { type: "weekend", days: [] } : { type: "daily", days: [+d.day] }), since: today() }]]),
   miss: async d => { await settleMiss(missed().filter(m => m.id === d.id), true); toast("Retrait appliqué"); },
   excuse: async d => { await settleMiss(missed().filter(m => m.id === d.id), false); toast("Excusée"); },
   missAll: d => { const l = missed().filter(m => m.kidId === d.id); ask("Tout retirer ?", eur(l.reduce((a, m) => a + m.cut, 0)) + " seront retirés à " + DB.kids[d.id].name + " pour " + l.length + " tâches non faites.", "Tout retirer", () => settleMiss(l, true)); },
